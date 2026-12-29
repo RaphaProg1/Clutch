@@ -1,0 +1,504 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod media;
+mod store;
+mod windows;
+use media::{Running, Tools};
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    thread,
+    time::{Duration, SystemTime},
+};
+use store::{db_err, Db};
+use tauri::{Manager, State};
+use windows::Target;
+type Res<T> = Result<T, String>;
+type Shared = Arc<Mutex<App>>;
+const GB: u64 = 1_000_000_000;
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64
+}
+#[derive(Serialize, Deserialize, Clone)]
+struct Config {
+    folder: PathBuf,
+    height: u32,
+    fps: u32,
+    mbps: u32,
+    quota: u32,
+    cpu: bool,
+}
+impl Config {
+    fn new(folder: PathBuf) -> Self {
+        Self {
+            folder,
+            height: 720,
+            fps: 30,
+            mbps: 6,
+            quota: 50,
+            cpu: false,
+        }
+    }
+    fn valid(&self) -> bool {
+        matches!(self.height, 720 | 1080 | 1440)
+            && matches!(self.fps, 30 | 60)
+            && (2..=50).contains(&self.mbps)
+            && (1..=5000).contains(&self.quota)
+    }
+}
+struct App {
+    db: Db,
+    cfg: Config,
+    log: PathBuf,
+    tools: Option<Tools>,
+    checking: bool,
+    capture: Option<(i64, Running)>,
+    paused: Option<Target>,
+    session: i64,
+    scanning: Option<i64>,
+    cpu: Option<(u64, u64)>,
+    notice: Option<String>,
+    version: u64,
+}
+fn length(p: &Path) -> u64 {
+    p.metadata().map(|m| m.len()).unwrap_or(0)
+}
+fn capacity(disk: Option<(u64, u64)>, used: u64, limit: u32) -> bool {
+    disk.is_some_and(|(free, _)| free > GB) && used + 64_000_000 < limit as u64 * GB
+}
+impl App {
+    fn note(&mut self, s: &str) {
+        self.version += 1;
+        if length(&self.log) > 512_000 {
+            let _ = fs::rename(&self.log, self.log.with_extension("old.log"));
+        }
+        if let Ok(mut f) = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.log)
+        {
+            let _ = writeln!(f, "{} {s}", now());
+        }
+    }
+    fn warn(&mut self, s: &str) {
+        self.notice = Some(s.into());
+        self.note(s)
+    }
+    fn busy(&self) -> bool {
+        self.capture.is_some() || self.paused.is_some()
+    }
+    fn start(&mut self, target: Target, resume: bool) -> Res<()> {
+        if self.capture.is_some() || self.scanning.is_some() || self.paused.is_some() != resume {
+            return Err("busy".into());
+        }
+        if !self.cfg.valid() {
+            return Err("settings".into());
+        }
+        if !capacity(
+            windows::disk(&self.cfg.folder),
+            self.db.total()?,
+            self.cfg.quota,
+        ) {
+            return Err("space".into());
+        }
+        let tools = self.tools.as_ref().ok_or("tools")?;
+        if !windows::game().windows.contains(&target) {
+            return Err("window".into());
+        }
+        if !resume {
+            self.session = now()
+        }
+        let path = self.cfg.folder.join(format!("CLUTCH-{}.mp4", now()));
+        if path.exists() {
+            return Err("folder".into());
+        }
+        let id = self.db.add(
+            self.session,
+            &path,
+            if self.cfg.cpu {
+                "libx264"
+            } else {
+                &tools.encoder
+            },
+            &self.cfg,
+        )?;
+        match tools.start(&target, &self.cfg, &path) {
+            Ok(r) => {
+                self.capture = Some((id, r));
+                self.paused = None;
+                self.note("start");
+                Ok(())
+            }
+            Err(e) => {
+                self.db.status(id, "failed")?;
+                self.note(&e);
+                Err(e)
+            }
+        }
+    }
+    fn finish(&mut self, pause: bool) -> Res<()> {
+        if let Some((id, r)) = self.capture.take() {
+            let path = r.path.clone();
+            if pause {
+                self.paused = Some(r.target.clone())
+            }
+            let ok = r.stop();
+            self.db.status(id, "pending")?;
+            if !ok || length(&path) == 0 {
+                self.warn("capture")
+            }
+            if let Some(ms) = self.tools.as_ref().and_then(|t| t.duration(&path).ok()) {
+                self.db
+                    .0
+                    .execute("UPDATE segments SET duration=? WHERE id=?", params![ms, id])
+                    .map_err(db_err)?;
+            }
+        }
+        if !pause {
+            self.paused = None
+        }
+        self.note(if pause { "pause" } else { "stop" });
+        Ok(())
+    }
+    fn check(&mut self) -> Res<()> {
+        if let Some((_, r)) = &mut self.capture {
+            let reason = if !windows::same_owner(&r.target) {
+                Some("window")
+            } else if r.exited() || (r.started.elapsed().as_secs() > 20 && length(&r.path) == 0) {
+                Some("capture")
+            } else if !capacity(
+                windows::disk(&self.cfg.folder),
+                self.db.total()? + length(&r.path),
+                self.cfg.quota,
+            ) {
+                Some("space")
+            } else {
+                None
+            };
+            if let Some(e) = reason {
+                self.finish(false)?;
+                self.warn(e)
+            }
+        }
+        Ok(())
+    }
+}
+fn worker(state: Shared) {
+    let tools = Tools::find();
+    {
+        let mut a = state.lock().unwrap();
+        a.tools = tools.clone();
+        a.checking = false;
+        a.note("startup");
+    }
+    loop {
+        thread::sleep(Duration::from_millis(1000));
+        let next = {
+            let mut a = state.lock().unwrap();
+            if let Err(e) = a.check() {
+                a.warn(&e)
+            }
+            if a.busy() || tools.is_none() {
+                continue;
+            }
+            match a.db.next() {
+                Ok(Some(id)) => id,
+                Ok(None) => continue,
+                Err(e) => {
+                    a.warn(&e);
+                    continue;
+                }
+            }
+        };
+        if windows::game().running {
+            continue;
+        }
+        if let Err(e) = scan(&state, tools.as_ref().unwrap(), next) {
+            let mut a = state.lock().unwrap();
+            a.scanning = None;
+            let deferred = e == "deferred";
+            let _ =
+                a.db.status(next, if deferred { "pending" } else { "failed" });
+            if !deferred {
+                a.warn(&e)
+            } else {
+                a.note("deferred")
+            }
+        }
+    }
+}
+fn scan(state: &Shared, tools: &Tools, id: i64) -> Res<()> {
+    let path = {
+        let mut a = state.lock().unwrap();
+        if a.busy() || a.db.next()? != Some(id) {
+            return Ok(());
+        }
+        let p = a.db.path(id)?;
+        a.db.status(id, "scanning")?;
+        a.scanning = Some(id);
+        a.note("scan");
+        p
+    };
+    let ms = tools.duration(&path)?;
+    state
+        .lock()
+        .unwrap()
+        .db
+        .0
+        .execute("UPDATE segments SET duration=? WHERE id=?", params![ms, id])
+        .map_err(db_err)?;
+    let last = std::cell::Cell::new(std::time::Instant::now());
+    let events = tools.scan(&path, || {
+        if last.get().elapsed() < Duration::from_millis(900) {
+            return false;
+        }
+        last.set(std::time::Instant::now());
+        windows::game().running
+    })?;
+    let mut a = state.lock().unwrap();
+    a.db.complete(id, &events)?;
+    a.scanning = None;
+    a.note("ready");
+    Ok(())
+}
+#[tauri::command]
+fn snapshot(state: State<Shared>) -> Value {
+    let mut a = state.lock().unwrap();
+    let cpu = windows::cpu(&mut a.cpu);
+    let active = a.capture.as_ref().map(
+        |(id, r)| json!({"id":id,"seconds":r.started.elapsed().as_secs(),"bytes":length(&r.path)}),
+    );
+    json!({"game":windows::game(),"cpu":cpu,"memory":windows::memory(),"disk":windows::disk(&a.cfg.folder),"config":a.cfg,"checking":a.checking,
+ "encoder":a.tools.as_ref().map(|t|if a.cfg.cpu{"libx264"}else{&t.encoder}),"active":active,"paused":a.paused.is_some(),"scanning":a.scanning,"version":a.version,"notice":a.notice.take()})
+}
+#[tauri::command]
+fn history(state: State<Shared>) -> Res<Vec<Value>> {
+    state.lock().unwrap().db.list()
+}
+#[tauri::command]
+async fn control(
+    state: State<'_, Shared>,
+    action: String,
+    target: Option<Target>,
+    consent: bool,
+) -> Res<()> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut a = state.lock().unwrap();
+        match action.as_str() {
+            "start" if consent => a.start(target.ok_or("window")?, false),
+            "pause" if a.capture.is_some() => a.finish(true),
+            "resume" => {
+                let t = a.paused.clone().ok_or("window")?;
+                a.start(t, true)
+            }
+            "stop" => a.finish(false),
+            _ => Err("consent".into()),
+        }
+    })
+    .await
+    .map_err(|_| "capture")?
+}
+#[tauri::command]
+fn save(state: State<Shared>, mut config: Config) -> Res<()> {
+    let mut a = state.lock().unwrap();
+    if a.busy() {
+        return Err("busy".into());
+    }
+    config.folder = a.cfg.folder.clone();
+    if !config.valid() {
+        return Err("settings".into());
+    }
+    a.db.save(&config)?;
+    a.cfg = config;
+    a.note("settings_saved");
+    Ok(())
+}
+#[tauri::command]
+async fn folder(state: State<'_, Shared>) -> Res<Option<PathBuf>> {
+    let picked = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().pick_folder())
+        .await
+        .map_err(|_| "folder")?;
+    if let Some(p) = &picked {
+        if !p.is_absolute() || p.to_string_lossy().starts_with(r"\\") || windows::disk(p).is_none()
+        {
+            return Err("folder".into());
+        }
+        let mut a = state.lock().unwrap();
+        if a.busy() {
+            return Err("busy".into());
+        }
+        let mut c = a.cfg.clone();
+        c.folder = p.clone();
+        a.db.save(&c)?;
+        a.cfg = c;
+        a.note("folder_changed");
+    }
+    Ok(picked)
+}
+#[tauri::command]
+fn video(app: tauri::AppHandle, state: State<Shared>, id: i64) -> Res<Value> {
+    let a = state.lock().unwrap();
+    let p = a.db.path(id)?;
+    if !p.is_file() || a.capture.as_ref().is_some_and(|(i, _)| *i == id) {
+        return Err("missing".into());
+    }
+    app.asset_protocol_scope()
+        .allow_file(&p)
+        .map_err(|_| "folder")?;
+    Ok(json!({"path":p,"events":a.db.events(id)?}))
+}
+#[tauri::command]
+fn review(state: State<Shared>, id: i64, ms: i64, score: i32) -> Res<()> {
+    if !(-1..=1).contains(&score) {
+        return Err("settings".into());
+    }
+    let mut a = state.lock().unwrap();
+    a.db.0
+        .execute(
+            "UPDATE events SET review=? WHERE segment=? AND ms=?",
+            params![score, id, ms],
+        )
+        .map_err(db_err)?;
+    a.note("review");
+    Ok(())
+}
+#[tauri::command]
+fn remove(state: State<Shared>, id: i64) -> Res<()> {
+    let mut a = state.lock().unwrap();
+    if a.busy() || a.scanning == Some(id) {
+        return Err("busy".into());
+    }
+    let p = a.db.path(id)?;
+    if p.try_exists().map_err(|_| "folder")? {
+        fs::remove_file(p).map_err(|_| "folder")?;
+    }
+    a.db.0
+        .execute("DELETE FROM segments WHERE id=?", [id])
+        .map_err(db_err)?;
+    a.note("deleted");
+    Ok(())
+}
+#[tauri::command]
+async fn export_data(state: State<'_, Shared>) -> Res<bool> {
+    let data = {
+        let a = state.lock().unwrap();
+        let mut list = a.db.list()?;
+        for row in &mut list {
+            row["events"] = json!(a.db.events(row["id"].as_i64().ok_or("database")?)?)
+        }
+        json!({"schema":1,"recordings":list})
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Some(p) = rfd::FileDialog::new()
+            .set_file_name("CLUTCH.json")
+            .add_filter("JSON", &["json"])
+            .save_file()
+        {
+            let mut f = fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(p.with_extension("json"))
+                .map_err(|_| "export")?;
+            serde_json::to_writer_pretty(&mut f, &data).map_err(|_| "export")?;
+            Ok(true)
+        } else {
+            Ok(false)
+        }
+    })
+    .await
+    .map_err(|_| "export")?
+}
+fn main() {
+    use windows_sys::Win32::{
+        Foundation::{GetLastError, ERROR_ALREADY_EXISTS},
+        System::Threading::CreateMutexW,
+    };
+    let name: Vec<u16> = "Local\\CLUTCH-alpha-01\0".encode_utf16().collect();
+    unsafe {
+        let handle = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
+        if handle.is_null() || GetLastError() == ERROR_ALREADY_EXISTS {
+            return;
+        }
+    }
+    tauri::Builder::default()
+        .setup(|app| {
+            let home = app.path().app_local_data_dir()?;
+            fs::create_dir_all(&home)?;
+            let db = Db::open(&home.join("clutch.sqlite"))?;
+            let cfg = if let Some(c) = db.config()? {
+                c
+            } else {
+                let dir = app
+                    .path()
+                    .video_dir()
+                    .unwrap_or(home.clone())
+                    .join("CLUTCH");
+                fs::create_dir_all(&dir)?;
+                Config::new(dir)
+            };
+            let state = Arc::new(Mutex::new(App {
+                db,
+                cfg,
+                log: home.join("diagnostic.log"),
+                tools: None,
+                checking: true,
+                capture: None,
+                paused: None,
+                session: 0,
+                scanning: None,
+                cpu: None,
+                notice: None,
+                version: 1,
+            }));
+            app.manage(state.clone());
+            thread::spawn(move || worker(state));
+            Ok(())
+        })
+        .on_window_event(|w, e| {
+            if matches!(e, tauri::WindowEvent::CloseRequested { .. }) {
+                let _ = w.state::<Shared>().lock().unwrap().finish(false);
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            snapshot,
+            history,
+            control,
+            save,
+            folder,
+            video,
+            review,
+            remove,
+            export_data
+        ])
+        .run(tauri::generate_context!())
+        .expect("CLUTCH initialization failed");
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn storage_limits() {
+        assert!(!capacity(None, 0, 50));
+        assert!(!capacity(Some((GB, 3 * GB)), 0, 50));
+        assert!(!capacity(Some((5 * GB, 8 * GB)), GB, 1));
+        assert!(capacity(Some((5 * GB, 8 * GB)), 0, 1))
+    }
+    #[test]
+    fn settings_ranges() {
+        let mut c = Config::new(".".into());
+        assert!(c.valid());
+        c.fps = 240;
+        assert!(!c.valid());
+        c.fps = 30;
+        c.mbps = 0;
+        assert!(!c.valid())
+    }
+}

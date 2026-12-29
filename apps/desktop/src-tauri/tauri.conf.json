@@ -1,0 +1,40 @@
+{
+  "productName": "CLUTCH",
+  "version": "0.1.0",
+  "identifier": "app.clutchcoach.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "CLUTCH  •  Alpha 0.1",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 850,
+        "minHeight": 610,
+        "center": true,
+        "backgroundColor": "#101114"
+      }
+    ],
+    "security": {
+      "assetProtocol": { "enable": true, "scope": [] },
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; media-src 'self' asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "resources": ["NOTICES.txt"],
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico", "icons/icon.png"],
+    "windows": {
+      "nsis": {
+        "languages": ["PortugueseBR", "English"],
+        "displayLanguageSelector": true
+      }
+    }
+  }
+}
