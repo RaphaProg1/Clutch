@@ -15,6 +15,12 @@ pub struct Tools {
     pub encoder: String,
 }
 fn tool(name: &str) -> Option<PathBuf> {
+    let links = PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
+        .join("Microsoft/WinGet/Links")
+        .join(name);
+    if links.is_file() {
+        return Some(links);
+    }
     std::env::split_paths(&std::env::var_os("PATH")?)
         .filter(|p| p.is_absolute())
         .map(|p| p.join(name))
@@ -133,6 +139,80 @@ impl Tools {
             target: target.clone(),
         })
     }
+    pub fn clip(&self, path: &Path, destination: &Path, start: i64, end: i64) -> Res<()> {
+        let temporary = destination.with_extension(format!("{}.partial", crate::now()));
+        if temporary.exists() {
+            return Err("export".into());
+        }
+        let reserve = std::fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(destination)
+            .map_err(|_| "export")?;
+        drop(reserve);
+        let result = (|| {
+            let mut child = cmd(&self.ffmpeg)
+                .args([
+                    "-n",
+                    "-threads",
+                    "2",
+                    "-protocol_whitelist",
+                    "file",
+                    "-f",
+                    "mov",
+                    "-ss",
+                    &format!("{:.3}", start as f64 / 1000.),
+                    "-i",
+                ])
+                .arg(path)
+                .args([
+                    "-t",
+                    &format!("{:.3}", (end - start) as f64 / 1000.),
+                    "-an",
+                    "-c:v",
+                    "libx264",
+                    "-preset",
+                    "fast",
+                    "-threads",
+                    "2",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-movflags",
+                    "+faststart",
+                    "-f",
+                    "mp4",
+                ])
+                .arg(&temporary)
+                .spawn()
+                .map_err(|_| "tools")?;
+            let _job = guard(&mut child)?;
+            loop {
+                if windows::game().running {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err("deferred".into());
+                }
+                if let Some(status) = child.try_wait().map_err(|_| "capture")? {
+                    if !status.success() {
+                        return Err("capture".into());
+                    }
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            let measured = self.duration(&temporary)?;
+            if (measured - (end - start)).abs() > 500 {
+                return Err("damaged".into());
+            }
+            std::fs::copy(&temporary, destination).map_err(|_| "export")?;
+            Ok(())
+        })();
+        let _ = std::fs::remove_file(&temporary);
+        if result.is_err() {
+            let _ = std::fs::remove_file(destination);
+        }
+        result
+    }
     pub fn scan(&self, path: &Path, interrupted: impl Fn() -> bool) -> Res<Vec<Event>> {
         let mut child = cmd(&self.ffmpeg)
             .creation_flags(0x08004000)
@@ -248,5 +328,10 @@ mod tests {
         let events = t.scan(&path, || false).unwrap();
         assert!(events.iter().any(|e| e.kind == "dark" && e.ms == 1250));
         assert!(t.scan(&path, || true).is_err());
+        let output = tmp.path().join("clip.mp4");
+        t.clip(&path, &output, 500, 2000).unwrap();
+        assert!((1400..=1600).contains(&t.duration(&output).unwrap()));
+        assert!(t.clip(&path, &output, 500, 2000).is_err());
+        assert!(output.exists());
     }
 }

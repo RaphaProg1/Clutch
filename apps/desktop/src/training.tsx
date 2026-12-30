@@ -1,0 +1,356 @@
+import { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
+import { invoke } from "@tauri-apps/api/core";
+import type { Translate } from "./data";
+type Result = {
+  id: number;
+  date: number;
+  mode: string;
+  peripheral: string;
+  hits: number;
+  shots: number;
+  elapsed: number;
+  settings: string;
+};
+export function Training({ t }: { t: Translate }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [active, start] = useState(false),
+    [mode, setMode] = useState("flick"),
+    [peripheral, setInput] = useState("mouse"),
+    [sensitivity, sens] = useState(1),
+    [deadzone, dead] = useState(0.15),
+    [seconds, remaining] = useState(30),
+    [hits, hit] = useState(0),
+    [shots, shot] = useState(0),
+    [error, err] = useState("");
+  const [records, history] = useState<Result[]>([]);
+  async function refresh() {
+    history(await invoke("practice_history"));
+  }
+  useEffect(() => {
+    refresh().catch((e) => err(String(e)));
+  }, []);
+  useEffect(() => {
+    if (!active || !host.current) return;
+    const box = host.current;
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+    } catch {
+      err(t("WebGL indisponível", "WebGL unavailable"));
+      start(false);
+      return;
+    }
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#141820");
+    scene.fog = new THREE.Fog("#141820", 18, 65);
+    const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 100);
+    camera.position.set(0, 1.6, 6);
+    camera.rotation.order = "YXZ";
+    const floor = new THREE.GridHelper(60, 60, 0x66454b, 0x353843);
+    scene.add(floor);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x555577, 2));
+    const light = new THREE.DirectionalLight(0xffffff, 2);
+    light.position.set(3, 8, 4);
+    scene.add(light);
+    const target = new THREE.Mesh(
+      new THREE.SphereGeometry(0.4, 20, 14),
+      new THREE.MeshStandardMaterial({ color: 0xff343e, roughness: 0.45 }),
+    );
+    scene.add(target);
+    const wall = new THREE.Mesh(
+      new THREE.BoxGeometry(35, 10, 0.3),
+      new THREE.MeshStandardMaterial({ color: 0x252b36 }),
+    );
+    wall.position.set(0, 4, -14);
+    scene.add(wall);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    box.appendChild(renderer.domElement);
+    const resize = new ResizeObserver(() => {
+      const w = box.clientWidth,
+        h = box.clientHeight;
+      renderer.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    });
+    resize.observe(box);
+    let frame = 0,
+      count = 0,
+      total = 0,
+      finished = false,
+      last = performance.now(),
+      elapsed = 0,
+      trigger = false,
+      nextVisible = 0;
+    const keys = new Set<string>();
+    const relocate = () => {
+      target.position.set(
+        (Math.random() - 0.5) * 12,
+        1 + Math.random() * 4,
+        -4 - Math.random() * 6,
+      );
+      target.visible = mode !== "reflex";
+      nextVisible = elapsed + 500 + Math.random() * 1500;
+    };
+    relocate();
+    const ray = new THREE.Raycaster(),
+      center = new THREE.Vector2();
+    const fire = () => {
+      if (finished || mode === "tracking") return;
+      total++;
+      ray.setFromCamera(center, camera);
+      if (target.visible && ray.intersectObject(target).length) {
+        count++;
+        relocate();
+      }
+      hit(count);
+      shot(total);
+    };
+    const down = (e: KeyboardEvent) => {
+      if (e.code === "Escape") {
+        start(false);
+        return;
+      }
+      keys.add(e.code);
+    };
+    const up = (e: KeyboardEvent) => keys.delete(e.code);
+    const look = (e: MouseEvent) => {
+      if (document.pointerLockElement === renderer.domElement) {
+        camera.rotation.y -= e.movementX * 0.002 * sensitivity;
+        camera.rotation.x = THREE.MathUtils.clamp(
+          camera.rotation.x - e.movementY * 0.002 * sensitivity,
+          -1.3,
+          1.3,
+        );
+      }
+    };
+    const click = () => {
+      if (
+        peripheral === "mouse" &&
+        document.pointerLockElement !== renderer.domElement
+      ) {
+        renderer.domElement.requestPointerLock();
+        return;
+      }
+      fire();
+    };
+    const blur = () => {
+      keys.clear();
+      start(false);
+    };
+    renderer.domElement.addEventListener("mousedown", click);
+    window.addEventListener("mousemove", look);
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
+    async function finish() {
+      finished = true;
+      start(false);
+      try {
+        await invoke("save_practice", {
+          data: {
+            mode,
+            peripheral,
+            hits: count,
+            shots: total,
+            elapsed_ms: Math.round(elapsed),
+            settings: JSON.stringify({ sensitivity, deadzone }),
+          },
+        });
+        await refresh();
+      } catch (e) {
+        err(String(e));
+      }
+    }
+    const loop = (now: number) => {
+      const dt = Math.min((now - last) / 1000, 0.1);
+      last = now;
+      elapsed += dt * 1000;
+      remaining(Math.max(0, 30 - Math.floor(elapsed / 1000)));
+      const pad =
+        peripheral === "controller"
+          ? Array.from(navigator.getGamepads()).find((p) => p?.connected)
+          : null;
+      const axis = (n: number) => {
+        const v = pad?.axes[n] ?? 0;
+        return Math.abs(v) <= deadzone
+          ? 0
+          : (Math.sign(v) * (Math.abs(v) - deadzone)) / (1 - deadzone);
+      };
+      if (pad) {
+        camera.rotation.y -= axis(2) * dt * 2 * sensitivity;
+        camera.rotation.x = THREE.MathUtils.clamp(
+          camera.rotation.x - axis(3) * dt * 2 * sensitivity,
+          -1.3,
+          1.3,
+        );
+        const b = pad.buttons[7]?.pressed ?? false;
+        if (b && !trigger) fire();
+        trigger = b;
+      }
+      camera.translateX(
+        ((keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0) + axis(0)) *
+          dt *
+          3,
+      );
+      camera.translateZ(
+        ((keys.has("KeyS") ? 1 : 0) - (keys.has("KeyW") ? 1 : 0) + axis(1)) *
+          dt *
+          3,
+      );
+      camera.position.x = THREE.MathUtils.clamp(camera.position.x, -10, 10);
+      camera.position.z = THREE.MathUtils.clamp(camera.position.z, 0, 10);
+      camera.position.y = 1.6;
+      if (mode === "tracking") {
+        target.position.set(
+          Math.sin(elapsed / 900) * 5,
+          2.5 + Math.sin(elapsed / 1400),
+          -7,
+        );
+        ray.setFromCamera(center, camera);
+        total++;
+        if (ray.intersectObject(target).length) count++;
+        hit(count);
+        shot(total);
+      }
+      if (mode === "reflex" && elapsed >= nextVisible) target.visible = true;
+      renderer.render(scene, camera);
+      if (elapsed >= 30000) {
+        void finish();
+        return;
+      }
+      frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    return () => {
+      finished = true;
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+      window.removeEventListener("mousemove", look);
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+      if (document.pointerLockElement === renderer.domElement)
+        document.exitPointerLock();
+      renderer.domElement.remove();
+      scene.traverse((o) => {
+        if (o instanceof THREE.Mesh) {
+          o.geometry.dispose();
+          if (o.material instanceof THREE.Material) o.material.dispose();
+        }
+      });
+      renderer.dispose();
+    };
+  }, [active]);
+  return (
+    <section className="panel options">
+      <h2>{t("Treinamento 3D", "3D training")}</h2>
+      <p>
+        {t(
+          "30 segundos. Clique na arena para capturar o mouse. WASD move, mouse mira e clique dispara. Controle usa os dois analógicos e RT. Esc cancela sem salvar. A sensibilidade é uma escala local, ainda sem equivalência validada ao Fortnite.",
+          "30 seconds. Click the arena to capture mouse. WASD moves, mouse aims and click shoots. Controller uses both sticks and RT. Esc cancels without saving. Sensitivity is a local scale, without validated Fortnite equivalence.",
+        )}
+      </p>
+      <fieldset disabled={active}>
+        <label>
+          {t("Exercício", "Exercise")}
+          <select value={mode} onChange={(e) => setMode(e.target.value)}>
+            <option value="flick">Flick</option>
+            <option value="tracking">Tracking</option>
+            <option value="reflex">{t("Reação", "Reaction")}</option>
+          </select>
+        </label>
+        <label>
+          {t("Entrada", "Input")}
+          <select value={peripheral} onChange={(e) => setInput(e.target.value)}>
+            <option value="mouse">Mouse</option>
+            <option value="controller">{t("Controle", "Controller")}</option>
+          </select>
+        </label>
+        <label>
+          {t("Sensibilidade local", "Local sensitivity")}
+          <input
+            type="range"
+            min=".1"
+            max="3"
+            step=".1"
+            value={sensitivity}
+            onChange={(e) => sens(+e.target.value)}
+          />
+          {sensitivity}
+        </label>
+        <label>
+          Deadzone
+          <input
+            type="range"
+            min="0"
+            max=".5"
+            step=".01"
+            value={deadzone}
+            onChange={(e) => dead(+e.target.value)}
+          />
+          {deadzone}
+        </label>
+      </fieldset>
+      <button
+        className="primary"
+        onClick={() => {
+          if (active) {
+            start(false);
+          } else {
+            hit(0);
+            shot(0);
+            remaining(30);
+            start(true);
+          }
+        }}
+      >
+        {active ? t("Cancelar", "Cancel") : t("Iniciar", "Start")}
+      </button>
+      {active && (
+        <>
+          <p>
+            {seconds}s · {hits}/{shots} ·{" "}
+            {shots ? Math.round((hits / shots) * 100) : 0}%
+          </p>
+          <div
+            ref={host}
+            style={{ height: 380, position: "relative", marginTop: 16 }}
+          >
+            <span
+              style={{
+                position: "absolute",
+                left: "50%",
+                top: "50%",
+                pointerEvents: "none",
+                zIndex: 1,
+                transform: "translate(-50%,-50%)",
+              }}
+            >
+              +
+            </span>
+          </div>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <hr />
+      <h2>{t("Histórico de exercícios", "Practice history")}</h2>
+      {!records.length && (
+        <p>
+          {t(
+            "Conclua um exercício para registrar seu resultado.",
+            "Complete an exercise to record your result.",
+          )}
+        </p>
+      )}
+      {records.map((r) => (
+        <p key={r.id}>
+          {new Date(r.date).toLocaleString()} · {r.mode} · {r.peripheral} ·{" "}
+          {r.hits}/{r.shots} ·{" "}
+          {r.shots ? Math.round((r.hits / r.shots) * 100) : 0}% ·{" "}
+          {(r.elapsed / 1000).toFixed(1)}s
+        </p>
+      ))}
+    </section>
+  );
+}

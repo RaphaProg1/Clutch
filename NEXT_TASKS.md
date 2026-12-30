@@ -1,0 +1,18 @@
+# Próximas tarefas executáveis
+
+Atualização de 30/12/2026: consulte primeiro `IMPLEMENTATION_STATUS.md`. Autenticação Supabase, deep link Tauri, DPAPI e backup remoto manual foram adicionados após a lista abaixo. O endereço de teste autorizado recebeu solicitações HTTP 200 de confirmação e recuperação; a entrega não foi verificada. As migrations remotas incrementais `002_account_operations.sql` e `003_backup_revisions.sql` ainda não foram executadas. O teste de clipes ignorado ficou adiado porque Fortnite estava aberto. Não classificar o build como 1.0.
+
+Retomada imediata: validar instalador desta revisão, testar o fluxo real dos links de e-mail e OAuth aberto/fechado com conta autorizada, testar RLS e as migrations 002/003 num projeto de teste, depois avançar captura, reconhecimento automático e os módulos pendentes. O caminho Rust sugerido em `D:\DevStorage\User.rustup` não existe nesta sessão; use o toolchain instalado em `%USERPROFILE%\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin`.
+
+1. Leia DEVELOPMENT_STATUS.md, docs/EXPERIMENTAL.md e git status. Não publique. O objetivo continua sendo 1.0, com etapas parciais.
+2. Use o toolchain em $HOME/.rustup/toolchains/stable-x86_64-pc-windows-msvc/bin e CARGO_TARGET_DIR=$env:LOCALAPPDATA/clutch-build-alpha. Não altere dados fora de D:/CLUTCH por operações destrutivas.
+3. Corrija pontos da revisão antes de ampliar o produto. Extraia lógica de validação e perfis de learning.rs para funções testáveis e teste intervalos sobrepostos, evidências fora dos limites, limiar de sete, separação por modo, backups e retomada. A API journal ainda percorre todas as observações por partida e precisa de índices/consulta agregada para escala.
+4. Teste a UI nova com um perfil isolado, sem misturar vídeos de teste com partidas reais. Teste recorte, backup, cadastro/revisão, registro de sensibilidade e exercício 3D completo. O treino usa amostras por frame para tracking e precisa de integração temporal para comparabilidade. Reação ainda conta acertos, não registra latência. Controle físico não testado.
+5. Fortaleça timeouts e cancelamento de ffprobe/FFmpeg. O bootstrap WinGet ainda precisa de timeout e máquina limpa. Não rode testes de captura contra janelas de outros aplicativos. scripts/wgc-smoke.ps1 cria sua própria janela.
+6. Preserve a migração 002. Implemente restauração segura por cópia consistente, validação de schema e backup prévio, sem aceitar SQL ou caminhos arbitrários de arquivo importado. O comando backup exporta SQLite, mas export_data JSON ainda contém só o histórico de gravações.
+7. Implemente OCR/HUD somente após investigar dados e licenças e obter exemplos autorizados. Continue o laboratório ai/dataset.py. Partidas são delimitadas manualmente por enquanto.
+8. Implemente llama.cpp e gerenciamento de modelos conforme docs/MODELOS.md, com verificação de integridade, limites, histórico e respostas referenciadas. Não há modelo instalado.
+9. Supabase em supabase/migrations é infraestrutura parcial não testada. Execute testes de RLS com dois usuários antes de integrar auth e sync. Chaves administrativas nunca entram no cliente.
+10. Continue todas as demais funcionalidades do roadmap. Não trate as etapas como completas e não marque 1.0 stable.
+11. Antes do build regenere NOTICES.txt com python scripts/notices.py. Rode cargo fmt, cargo test --release --workspace -- --include-ignored, Clippy, npm lint/test/build e Python unittest.
+12. Compile pelo npm run tauri build em apps/desktop. Copie o executável e o NSIS para artifacts/experimental. Preserve artifacts da Alpha anterior. Atualize source.zip e SHA256SUMS após commit. Documente medições e limitações efetivas.

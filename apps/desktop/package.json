@@ -1,34 +1,42 @@
 {
   "name": "clutch-desktop",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0-alpha.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "lint": "eslint src",
-    "test": "vitest run",
+    "test": "vitest run src && node --experimental-strip-types --test tests/coach.test.mjs",
     "tauri": "tauri"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5",
     "@fontsource/barlow-condensed": "^5",
+    "@supabase/supabase-js": "^2.121.0",
     "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-deep-link": "^2.6.3",
     "lucide-react": "^0.577.0",
     "react": "^19",
-    "react-dom": "^19"
+    "react-dom": "^19",
+    "three": "^0.188.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9",
     "@tauri-apps/cli": "^2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^5",
-    "typescript": "^5.9",
-    "vite": "^7",
-    "vitest": "^4",
     "eslint": "^9",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3",
+    "typescript": "^5.9",
     "typescript-eslint": "^8",
-    "@eslint/js": "^9",
-    "prettier": "^3"
+    "vite": "^7",
+    "vitest": "^4"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
   }
 }

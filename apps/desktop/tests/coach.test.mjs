@@ -1,0 +1,11 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {diagnose} from '../src/coach-engine.ts';
+const now=1700000000000;
+const matches=Array.from({length:7},(_,i)=>({id:i,segment:i,mode:'BR Solo',peripheral:'mouse',reviewed:true,date:now}));
+const observations=matches.map(m=>({match_id:m.id,ms:100,category:'aim',positive:false,severity:3,confidence:1,note:'review'}));
+test('seven reviewed matches unlock evidence-based recommendation',()=>{const r=diagnose({matches,observations},'BR Solo','mouse',now);assert.equal(r.recommendations[0].priority,1);assert.equal(r.recommendations[0].support,7)});
+test('six matches and other profiles do not unlock',()=>{assert.equal(diagnose({matches:matches.slice(1),observations},'BR Solo','mouse',now).eligible,false);assert.equal(diagnose({matches,observations},'BR Solo','controller',now).eligible,false)});
+test('no observations or one match with evidence cannot produce advice',()=>{for(const o of [[],observations.slice(0,1)])assert.equal(diagnose({matches,observations:o},'BR Solo','mouse',now).recommendations.length,0)});
+test('unreviewed matches excluded',()=>{assert.equal(diagnose({matches:matches.map(m=>({...m,reviewed:false})),observations},'BR Solo','mouse',now).matches,0)});
+test('old negative evidence weighs less than new positive evidence',()=>{const ms=matches.map((m,i)=>({...m,date:i<3?now-2592000000:now}));const os=observations.map((o,i)=>({...o,positive:i>=3}));assert.ok(diagnose({matches:ms,observations:os},'BR Solo','mouse',now).categories[0].priority<0.3)});

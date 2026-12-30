@@ -1,12 +1,16 @@
-# CLUTCH · Alpha 0.1
+# CLUTCH · Desenvolvimento experimental
+
+A versão atual é 0.2.0-alpha.1, com funções parciais de várias etapas. Consulte [estado verificado](IMPLEMENTATION_STATUS.md), [conta e e-mails](docs/AUTHENTICATION.md), [uso das funções novas](docs/EXPERIMENTAL.md) e [retomada](NEXT_TASKS.md). Não é Release 1.0. Os artefatos desta revisão ficam em `artifacts/experimental-auth/` quando gerados.
+
+# Base Alpha 0.1
 
 **Play. Analyze. Improve. Repeat.**
 
-Gravador e revisor de sessões de Fortnite para Windows x64. Gratuito, de código aberto e sem anúncios, assinaturas, créditos ou contas. A única forma de monetização prevista é a doação voluntária. Ainda não há canal de pagamento.
+Gravador e revisor de sessões de Fortnite para Windows x64. Gratuito, de código aberto e sem anúncios, assinaturas ou créditos. A conta Supabase é opcional; as funções locais funcionam como visitante. A única forma de monetização prevista é a doação voluntária. Ainda não há canal de pagamento.
 
 ## Primeiro uso
 
-1. Use Windows 11 x64 com WebView2 e uma instalação confiável de FFmpeg e FFprobe no PATH. A compilação testada foi FFmpeg 8.1.2 full com filtro `gfxcapture` e parâmetro `hwnd`. O instalador do CLUTCH não distribui esses executáveis. Para conferir, rode `ffmpeg -hide_banner -h filter=gfxcapture` e `ffprobe -version`. Se precisar instalar pelo Windows Package Manager, confira a origem com `winget show --id Gyan.FFmpeg -e`. Instale com `winget install --id Gyan.FFmpeg -e` e reabra o aplicativo.
+1. Use Windows 11 x64 com WebView2. Para gravar, o CLUTCH precisa de FFmpeg com `gfxcapture` e FFprobe. Se não os encontrar, a tela oferece instalação via WinGet com consentimento. Essa instalação exige conexão e ainda não foi validada em máquina limpa. O instalador do CLUTCH não incorpora FFmpeg.
 2. Abra o executável ou o instalador NSIS. A Alpha não tem assinatura de editor. Confira a origem e o SHA-256 antes de executar. A análise local independe de conexão. Uma máquina sem WebView2 pode precisar de internet para instalar o runtime.
 3. Em **Configurações**, escolha uma pasta local com espaço, qualidade, bitrate e limite. O padrão é 720p, até 30 FPS, 6 Mbps, 50 GB, H.264 automático, vídeo inteiro sem áudio. O diretório inicial é Vídeos/CLUTCH no perfil do Windows. A troca de pasta tem efeito imediato para os próximos arquivos. A cota considera todas as gravações catalogadas.
 4. Com o cliente do jogo aberto e visível, clique em **Preparar gravação**, selecione a janela, autorize e inicie. Minimize o CLUTCH para jogar. **Pausar** finaliza o trecho, **Retomar** cria outro na mesma sessão e **Encerrar** fecha a sessão. Fechar o CLUTCH também encerra a captura. Não há atalhos globais.

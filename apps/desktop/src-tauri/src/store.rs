@@ -21,8 +21,14 @@ impl Db {
                     .map_err(db_err)?;
                 tx.commit().map_err(db_err)?
             }
-            1 => (),
+            1 | 2 => (),
             _ => return Err("database".into()),
+        }
+        if version < 2 {
+            let tx = db.unchecked_transaction().map_err(db_err)?;
+            tx.execute_batch(include_str!("../migrations/002.sql"))
+                .map_err(db_err)?;
+            tx.commit().map_err(db_err)?;
         }
         db.execute(
             "UPDATE segments SET status='pending' WHERE status IN ('recording','scanning')",

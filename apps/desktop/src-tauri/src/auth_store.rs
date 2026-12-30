@@ -1,0 +1,178 @@
+//! Session and PKCE storage encrypted for the current Windows user using DPAPI.
+use crate::Res;
+use std::{fs, io::Write, path::PathBuf, sync::Mutex};
+use tauri::Manager;
+use windows_sys::Win32::{Foundation::LocalFree, Security::Cryptography::*};
+static ACCESS: Mutex<()> = Mutex::new(());
+fn valid_key(key: &str) -> bool {
+    matches!(
+        key,
+        "clutch-auth" | "clutch-auth-code-verifier" | "clutch-auth-user" | "clutch-auth-pending"
+    )
+}
+fn path(app: &tauri::AppHandle, key: &str) -> Res<PathBuf> {
+    if !valid_key(key) {
+        return Err("auth_storage".into());
+    }
+    let dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|_| "auth_storage")?
+        .join("auth");
+    fs::create_dir_all(&dir).map_err(|_| "auth_storage")?;
+    Ok(dir.join(format!("{key}.dpapi")))
+}
+fn protect(input: &[u8], encrypt: bool) -> Res<Vec<u8>> {
+    if input.len() > 262144 {
+        return Err("auth_storage".into());
+    }
+    let source = CRYPT_INTEGER_BLOB {
+        cbData: input.len() as u32,
+        pbData: input.as_ptr() as *mut u8,
+    };
+    let mut output = CRYPT_INTEGER_BLOB {
+        cbData: 0,
+        pbData: std::ptr::null_mut(),
+    };
+    unsafe {
+        let ok = if encrypt {
+            CryptProtectData(
+                &source,
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut output,
+            )
+        } else {
+            CryptUnprotectData(
+                &source,
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut output,
+            )
+        };
+        if ok == 0 {
+            return Err("auth_storage".into());
+        }
+        let bytes = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
+        // Zero the native decrypted buffer before releasing it.
+        std::ptr::write_bytes(output.pbData, 0, output.cbData as usize);
+        LocalFree(output.pbData as *mut _);
+        Ok(bytes)
+    }
+}
+#[tauri::command]
+pub fn auth_read(app: tauri::AppHandle, key: String) -> Res<Option<String>> {
+    let _lock = ACCESS.lock().map_err(|_| "auth_storage")?;
+    let p = path(&app, &key)?;
+    if !p.exists() {
+        return Ok(None);
+    }
+    let metadata = fs::metadata(&p).map_err(|_| "auth_storage")?;
+    if metadata.len() > 262144 {
+        return Err("auth_storage".into());
+    }
+    let data = fs::read(p).map_err(|_| "auth_storage")?;
+    String::from_utf8(protect(&data, false)?)
+        .map(Some)
+        .map_err(|_| "auth_storage".into())
+}
+#[tauri::command]
+pub fn auth_write(app: tauri::AppHandle, key: String, value: Option<String>) -> Res<()> {
+    let _lock = ACCESS.lock().map_err(|_| "auth_storage")?;
+    let p = path(&app, &key)?;
+    if let Some(value) = value {
+        let data = protect(value.as_bytes(), true)?;
+        let tmp = p.with_extension("tmp");
+        let mut f = fs::File::create(&tmp).map_err(|_| "auth_storage")?;
+        f.write_all(&data)
+            .and_then(|_| f.sync_all())
+            .map_err(|_| "auth_storage")?;
+        fs::rename(&tmp, p).map_err(|_| "auth_storage")?;
+    } else if p.exists() {
+        fs::remove_file(p).map_err(|_| "auth_storage")?;
+    }
+    Ok(())
+}
+fn valid_oauth_url(url: &str) -> Res<()> {
+    let u = tauri::Url::parse(url).map_err(|_| "auth_callback")?;
+    if u.scheme() != "https"
+        || u.host_str() != Some("rmvyihtyizberdinacvd.supabase.co")
+        || u.path() != "/auth/v1/authorize"
+        || u.port().is_some()
+        || !u.username().is_empty()
+        || u.password().is_some()
+        || u.fragment().is_some()
+    {
+        return Err("auth_callback".into());
+    }
+    let mut q = std::collections::HashMap::new();
+    for (key, value) in u.query_pairs() {
+        if q.insert(key, value).is_some() {
+            return Err("auth_callback".into());
+        }
+    }
+    if q.get("redirect_to").map(|v| v.as_ref()) != Some("clutch://auth/callback")
+        || q.get("code_challenge_method")
+            .is_none_or(|v| !v.eq_ignore_ascii_case("s256"))
+        || q.get("code_challenge").is_none_or(|v| v.len() != 43)
+        || !matches!(
+            q.get("provider").map(|v| v.as_ref()),
+            Some("google" | "discord")
+        )
+    {
+        return Err("auth_callback".into());
+    }
+    Ok(())
+}
+#[tauri::command]
+pub fn open_auth(app: tauri::AppHandle, url: String) -> Res<()> {
+    use tauri_plugin_opener::OpenerExt;
+    valid_oauth_url(&url)?;
+    use tauri_plugin_deep_link::DeepLinkExt;
+    app.deep_link()
+        .register_all()
+        .map_err(|_| "auth_callback")?;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|_| "auth_callback".into())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn roundtrip() {
+        let bytes = protect(b"test session", true).unwrap();
+        assert_ne!(bytes, b"test session");
+        assert_eq!(protect(&bytes, false).unwrap(), b"test session");
+        assert!(protect(b"invalid blob", false).is_err());
+    }
+    #[test]
+    fn restrict_keys() {
+        assert!(!valid_key("../secret"));
+        assert!(valid_key("clutch-auth-code-verifier"));
+        assert!(!valid_key("token.txt"));
+    }
+    #[test]
+    fn oauth_url_rejects_duplicate_security_parameters() {
+        let valid = "https://rmvyihtyizberdinacvd.supabase.co/auth/v1/authorize?provider=google&redirect_to=clutch%3A%2F%2Fauth%2Fcallback&code_challenge_method=s256&code_challenge=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ";
+        assert!(valid_oauth_url(valid).is_ok());
+        assert!(
+            valid_oauth_url(&format!("{valid}&redirect_to=https%3A%2F%2Fexample.com")).is_err()
+        );
+        assert!(valid_oauth_url(&valid.replace("provider=google", "provider=unknown")).is_err());
+    }
+}
+
+#[tauri::command]
+pub fn register_auth_protocol(app: tauri::AppHandle) -> Res<()> {
+    use tauri_plugin_deep_link::DeepLinkExt;
+    app.deep_link()
+        .register_all()
+        .map_err(|_| "auth_callback".into())
+}

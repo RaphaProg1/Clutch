@@ -1,6 +1,6 @@
 {
   "productName": "CLUTCH",
-  "version": "0.1.0",
+  "version": "0.2.0-alpha.1",
   "identifier": "app.clutchcoach.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -11,7 +11,7 @@
   "app": {
     "windows": [
       {
-        "title": "CLUTCH  •  Alpha 0.1",
+        "title": "CLUTCH - Experimental",
         "width": 1280,
         "height": 820,
         "minWidth": 850,
@@ -21,19 +21,41 @@
       }
     ],
     "security": {
-      "assetProtocol": { "enable": true, "scope": [] },
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; media-src 'self' asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'"
+      "assetProtocol": {
+        "enable": true,
+        "scope": []
+      },
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost https://rmvyihtyizberdinacvd.supabase.co; img-src 'self' data:; media-src 'self' asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'"
     }
   },
   "bundle": {
     "active": true,
-    "resources": ["NOTICES.txt"],
-    "targets": ["nsis"],
-    "icon": ["icons/icon.ico", "icons/icon.png"],
+    "resources": [
+      "NOTICES.txt"
+    ],
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
     "windows": {
       "nsis": {
-        "languages": ["PortugueseBR", "English"],
+        "languages": [
+          "PortugueseBR",
+          "English"
+        ],
         "displayLanguageSelector": true
+      }
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "clutch"
+        ]
       }
     }
   }

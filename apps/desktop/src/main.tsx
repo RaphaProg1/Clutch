@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -50,6 +50,14 @@ import "@fontsource-variable/inter";
 import "@fontsource/barlow-condensed/latin-800-italic.css";
 import "@fontsource/barlow-condensed/latin-800.css";
 import "./style.css";
+import { Journal } from "./journal";
+import { Loadout } from "./loadout";
+import { Coach } from "./coach";
+import { Account } from "./account";
+import { listenAuth } from "./auth";
+const Training = lazy(() =>
+  import("./training").then((m) => ({ default: m.Training })),
+);
 
 function App() {
   const [s, set] = useState<Snapshot>();
@@ -66,6 +74,23 @@ function App() {
   const [consent, allow] = useState(false);
   const [points, samples] = useState<Sample[]>([]);
   const [clip, watch] = useState<Clip>();
+  useEffect(() => {
+    let disposed = false;
+    let off: (() => void) | undefined;
+    listenAuth((code) => {
+      notify(code);
+      go(9);
+    })
+      .then((fn) => {
+        if (disposed) fn();
+        else off = fn;
+      })
+      .catch(() => notify("auth_storage"));
+    return () => {
+      disposed = true;
+      off?.();
+    };
+  }, []);
   const last = useRef(-1);
   const dialog = useRef<HTMLDialogElement>(null);
   const t: Translate = (pt, en) => (lang === "pt-BR" ? pt : en);
@@ -158,6 +183,11 @@ function App() {
     t("Desempenho", "Performance"),
     t("Configurações", "Settings"),
     t("Sobre", "About"),
+    t("Partidas e perfil", "Matches and profile"),
+    t("Treinamento 3D", "3D training"),
+    "Sensitivity Lab",
+    "AI Coach",
+    t("Conta", "Account"),
   ];
   function move(n: number) {
     watch(undefined);
@@ -165,7 +195,18 @@ function App() {
     document.querySelector("main")?.scrollTo(0, 0);
   }
   const item = (n: number) => {
-    const Icon = [LayoutDashboard, Film, Activity, Settings2, Info][n];
+    const Icon = [
+      LayoutDashboard,
+      Film,
+      Activity,
+      Settings2,
+      Info,
+      BrainCircuit,
+      Crosshair,
+      SlidersHorizontal,
+      BrainCircuit,
+      UserRound,
+    ][n];
     return (
       <button
         key={n}
@@ -286,16 +327,18 @@ function App() {
         </div>
         <nav>
           <h4>{t("Principal", "Main")}</h4>
-          {[0, 1, 2].map(item)}
+          {[0, 1, 2, 5].map(item)}
           <h4>{t("Treinamento", "Training")}</h4>
-          {[
-            [BrainCircuit, "AI Coach"],
-            [Crosshair, t("Centro de treino", "Training center")],
-            [Keyboard, "Keybinds"],
-          ].map(([Icon, name]) => (
+          {item(6)}
+          {item(7)}
+          {item(8)}
+          {[[Keyboard, "Keybinds"]].map(([Icon, name]) => (
             <div
               key={String(name)}
-              title={t("Indisponível na Alpha 0.1", "Unavailable in Alpha 0.1")}
+              title={t(
+                "Indisponível na Alpha 0.1",
+                "Unavailable in this version",
+              )}
               className="locked"
             >
               <Icon />
@@ -307,9 +350,10 @@ function App() {
         <div className="bottom">
           {item(3)}
           {item(4)}
+          {item(9)}
           <div className="version">
-            <b>ALPHA 0.1</b>
-            <span>v0.1.0</span>
+            <b>EXPERIMENTAL</b>
+            <span>v0.2.0-a1</span>
           </div>
         </div>
       </aside>
@@ -339,7 +383,22 @@ function App() {
             </span>
           </header>
           {!s.checking && !s.encoder && (
-            <p className="warning">{strings.tools}</p>
+            <div className="warning">
+              <p>{strings.tools}</p>
+              <button
+                disabled={busy || s.checking}
+                onClick={() =>
+                  run(async () => {
+                    await invoke("install_media");
+                  })
+                }
+              >
+                {t(
+                  "Instalar FFmpeg via WinGet (internet, GPLv3)",
+                  "Install FFmpeg via WinGet (internet, GPLv3)",
+                )}
+              </button>
+            </div>
           )}
           {page !== 0 && rec && (
             <div className="bar">
@@ -347,6 +406,34 @@ function App() {
               {status} {active && clock(active.seconds * 1000)}
               {controls}
             </div>
+          )}
+          {page === 8 &&
+            (s.game.running ? (
+              <p>
+                {t(
+                  "Feche o Fortnite para consultar o treinador.",
+                  "Close Fortnite to consult the coach.",
+                )}
+              </p>
+            ) : (
+              <Coach t={t} />
+            ))}
+          {page === 9 && <Account t={t} />}
+          {page === 7 && <Loadout t={t} />}
+          {page === 5 && <Journal rows={rows} t={t} onOpen={library.open} />}
+          {page === 6 && (
+            <Suspense fallback={<p>…</p>}>
+              {s.game.running ? (
+                <p>
+                  {t(
+                    "Feche o Fortnite antes de treinar.",
+                    "Close Fortnite before training.",
+                  )}
+                </p>
+              ) : (
+                <Training t={t} />
+              )}
+            </Suspense>
           )}
           {page === 0 && (
             <>
@@ -441,8 +528,8 @@ function App() {
               <h2>{t("Ainda indisponíveis", "Not available yet")}</h2>
               <p>
                 {t(
-                  "Reconhecimento de partidas e combate, relatórios, recomendações, chat, treinos, sensibilidade, atalhos, contas, equipes, comunidade, rankings e sincronização.",
-                  "Match and combat detection, reports, recommendations, chat, training, sensitivity, keybinds, accounts, teams, community, leaderboards and sync.",
+                  "Reconhecimento confiável de HUD e combate, análises automáticas detalhadas, treino de construção, recomendações validadas de sensibilidade, equipes e rankings verificados.",
+                  "Reliable HUD and combat recognition, detailed automatic analysis, building practice, validated sensitivity advice, teams and verified leaderboards.",
                 )}
               </p>
               <p>

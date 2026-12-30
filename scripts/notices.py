@@ -29,6 +29,7 @@ with (desktop / 'src-tauri' / 'NOTICES.txt').open('w', encoding='utf-8') as out:
         for file in folder.glob('*'):
             if file.is_file() and file.name.upper().startswith(('LICENSE', 'LICENCE', 'COPYING', 'NOTICE', 'OFL.')):
                 content = file.read_text(encoding='utf-8', errors='replace')
+                content = '\n'.join('' if not line.strip() else line for line in content.splitlines())
                 notices.setdefault(content, set()).add(name)
     for content, names in notices.items():
         print('\n---', ', '.join(sorted(names)), '---\n', content, file=out)

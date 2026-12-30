@@ -173,6 +173,22 @@ export function Settings({ s, t, busy, run, notify }: Props) {
   );
   return (
     <section className="panel options">
+      <button
+        disabled={busy}
+        onClick={() =>
+          run(async () => {
+            if (await invoke("backup"))
+              notify(
+                t(
+                  "Backup salvo. Inclui partidas, evidências e treinos; vídeos permanecem na pasta original.",
+                  "Backup saved. Matches, evidence and exercises included; videos stay in their original folder.",
+                ),
+              );
+          })
+        }
+      >
+        {t("Backup completo do banco", "Full database backup")}
+      </button>
       <h2>{t("Configurações de gravação", "Recording settings")}</h2>
       <form
         onSubmit={(e) => {
@@ -438,6 +454,24 @@ export function Player({
           ))}
         </div>
       ))}
+      <button
+        onClick={() =>
+          run(async () => {
+            if (
+              await invoke("export_clip", {
+                id: row.id,
+                ms: Math.round((ref.current?.currentTime ?? 0) * 1000),
+              })
+            )
+              notify(t("Clipe exportado.", "Clip exported."));
+          })
+        }
+      >
+        {t(
+          "Exportar 10 segundos ao redor do instante atual",
+          "Export 10 seconds around current timestamp",
+        )}
+      </button>
       <p className="path">{clip.path}</p>
     </section>
   );

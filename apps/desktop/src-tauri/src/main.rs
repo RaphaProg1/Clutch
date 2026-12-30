@@ -1,5 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod archive;
+mod auth_store;
+mod learning;
 mod media;
+use archive::*;
+use auth_store::*;
+use learning::*;
 mod store;
 mod windows;
 use media::{Running, Tools};
@@ -71,7 +77,7 @@ fn length(p: &Path) -> u64 {
     p.metadata().map(|m| m.len()).unwrap_or(0)
 }
 fn capacity(disk: Option<(u64, u64)>, used: u64, limit: u32) -> bool {
-    disk.is_some_and(|(free, _)| free > GB) && used + 64_000_000 < limit as u64 * GB
+    disk.is_some_and(|(free, _)| free > GB) && used.saturating_add(64_000_000) < limit as u64 * GB
 }
 impl App {
     fn note(&mut self, s: &str) {
@@ -175,7 +181,7 @@ impl App {
                 Some("capture")
             } else if !capacity(
                 windows::disk(&self.cfg.folder),
-                self.db.total()? + length(&r.path),
+                self.db.total()?.saturating_add(length(&r.path)),
                 self.cfg.quota,
             ) {
                 Some("space")
@@ -200,6 +206,7 @@ fn worker(state: Shared) {
     }
     loop {
         thread::sleep(Duration::from_millis(1000));
+        let tools = state.lock().unwrap().tools.clone();
         let next = {
             let mut a = state.lock().unwrap();
             if let Err(e) = a.check() {
@@ -416,19 +423,73 @@ async fn export_data(state: State<'_, Shared>) -> Res<bool> {
     .await
     .map_err(|_| "export")?
 }
-fn main() {
-    use windows_sys::Win32::{
-        Foundation::{GetLastError, ERROR_ALREADY_EXISTS},
-        System::Threading::CreateMutexW,
-    };
-    let name: Vec<u16> = "Local\\CLUTCH-alpha-01\0".encode_utf16().collect();
-    unsafe {
-        let handle = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
-        if handle.is_null() || GetLastError() == ERROR_ALREADY_EXISTS {
-            return;
+#[tauri::command]
+async fn install_media(state: State<'_, Shared>) -> Res<()> {
+    let state = state.inner().clone();
+    {
+        let mut a = state.lock().unwrap();
+        if a.busy() || a.scanning.is_some() || a.checking || windows::game().running {
+            return Err("busy".into());
         }
+        a.checking = true;
     }
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::os::windows::process::CommandExt;
+        let existing = Tools::find();
+        let found = if existing.is_some() {
+            existing
+        } else {
+            let winget = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
+                .join("Microsoft/WindowsApps/winget.exe");
+            let result = std::process::Command::new(winget)
+                .creation_flags(0x08000000)
+                .args([
+                    "install",
+                    "--id",
+                    "Gyan.FFmpeg",
+                    "--exact",
+                    "--source",
+                    "winget",
+                    "--scope",
+                    "user",
+                    "--silent",
+                    "--accept-package-agreements",
+                    "--accept-source-agreements",
+                    "--disable-interactivity",
+                ])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+            if result.is_ok_and(|s| s.success()) {
+                Tools::find()
+            } else {
+                None
+            }
+        };
+        let mut a = state.lock().unwrap();
+        a.checking = false;
+        a.tools = found;
+        a.note("media_setup");
+        if a.tools.is_some() {
+            Ok(())
+        } else {
+            Err("tools".into())
+        }
+    })
+    .await
+    .map_err(|_| "tools")?
+}
+fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let home = app.path().app_local_data_dir()?;
             fs::create_dir_all(&home)?;
@@ -468,6 +529,10 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            register_auth_protocol,
+            auth_read,
+            auth_write,
+            open_auth,
             snapshot,
             history,
             control,
@@ -476,7 +541,19 @@ fn main() {
             video,
             review,
             remove,
-            export_data
+            export_data,
+            save_loadout,
+            loadout_history,
+            save_match,
+            annotate,
+            journal,
+            forget_match,
+            save_practice,
+            practice_history,
+            export_cloud_json,
+            export_clip,
+            backup,
+            install_media
         ])
         .run(tauri::generate_context!())
         .expect("CLUTCH initialization failed");

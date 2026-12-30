@@ -80,9 +80,18 @@ export function encoder(name: string | null) {
 }
 export function labels(t: Translate): Record<string, string> {
   return {
+    auth_ok: t("Sessão autenticada.", "Session authenticated."),
+    auth_callback: t(
+      "Link inválido, expirado ou sem solicitação ativa neste dispositivo. Inicie o login novamente.",
+      "Invalid or expired link, or no active request on this device. Start sign-in again.",
+    ),
+    auth_storage: t(
+      "Não foi possível acessar o armazenamento seguro da conta. As funções locais continuam disponíveis.",
+      "Could not access secure account storage. Local features remain available.",
+    ),
     tools: t(
-      "Instale FFmpeg e FFprobe com gfxcapture (hwnd) no PATH e reinicie o CLUTCH.",
-      "Install FFmpeg and FFprobe with gfxcapture (hwnd) on PATH and restart CLUTCH.",
+      "Os componentes de vídeo estão indisponíveis. A instalação usa o pacote Gyan.FFmpeg do WinGet e aceita seus termos GPLv3. Se o WinGet não estiver disponível, instale o App Installer do Windows.",
+      "Video components unavailable. Setup uses Gyan.FFmpeg from WinGet and accepts its GPLv3 terms. If WinGet is unavailable, install Windows App Installer.",
     ),
     window: t(
       "Janela do Fortnite indisponível. Restaure o jogo e selecione novamente.",

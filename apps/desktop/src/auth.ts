@@ -1,0 +1,81 @@
+import { createClient } from "@supabase/supabase-js";
+import { invoke } from "@tauri-apps/api/core";
+import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
+import {
+  callbackCode,
+  pendingValid,
+  PUBLIC_URL,
+  CALLBACK,
+} from "./auth-policy";
+export const secure = {
+  getItem: (key: string) => invoke<string | null>("auth_read", { key }),
+  setItem: (key: string, value: string) =>
+    invoke<void>("auth_write", { key, value }),
+  removeItem: (key: string) => invoke<void>("auth_write", { key, value: null }),
+};
+export const supabase = createClient(
+  PUBLIC_URL,
+  "sb_publishable_P9bJc6k739ej3_gKvBpYcw_mz0Tk_Ru",
+  {
+    auth: {
+      storage: secure,
+      storageKey: "clutch-auth",
+      flowType: "pkce",
+      autoRefreshToken: true,
+      persistSession: true,
+      detectSessionInUrl: false,
+    },
+    global: {
+      fetch: (input, init) =>
+        fetch(input, {
+          ...init,
+          signal: init?.signal ? AbortSignal.any([init.signal,AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000),
+        }),
+    },
+  },
+);
+let callbackBusy = false;
+export async function prepareCallback() {
+  await invoke("register_auth_protocol");
+  await secure.setItem("clutch-auth-pending", String(Date.now()));
+}
+export async function handleCallback(raw: string) {
+  const code = callbackCode(raw);
+  if (callbackBusy) return;
+  callbackBusy = true;
+  try {
+    const at = Number(await secure.getItem("clutch-auth-pending"));
+    if (!pendingValid(at)) throw Error("auth_callback");
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    if (error) throw Error("auth_callback");
+    await secure.removeItem("clutch-auth-pending");
+  } finally {
+    callbackBusy = false;
+  }
+}
+export async function listenAuth(report: (message: string) => void) {
+  const process = (urls: string[]) => {
+    for (const raw of urls)
+      void handleCallback(raw)
+        .then(() => report("auth_ok"))
+        .catch(() => report("auth_callback"));
+  };
+  const off = await onOpenUrl(process);
+  try {
+    const current = await getCurrent();
+    if (current) process(current);
+    return off;
+  } catch (error) {
+    off();
+    throw error;
+  }
+}
+export async function oauth(provider: "google" | "discord") {
+  await prepareCallback();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider,
+    options: { redirectTo: CALLBACK, skipBrowserRedirect: true },
+  });
+  if (error || !data.url) throw Error("auth_network");
+  await invoke("open_auth", { url: data.url });
+}

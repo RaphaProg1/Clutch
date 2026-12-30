@@ -1,0 +1,59 @@
+// Isolated UI contract tests. HTTP and native storage are fixtures, never real accounts.
+import {chromium} from 'playwright-core'
+import {spawn} from 'node:child_process'
+import assert from 'node:assert/strict'
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1'],{cwd:process.cwd(),stdio:'ignore',windowsHide:true})
+let browser
+try{
+ for(let i=0;i<100;i++){try{if((await fetch('http://127.0.0.1:1420')).ok)break}catch{}await new Promise(r=>setTimeout(r,200))}
+ browser=await chromium.launch({channel:'msedge',headless:true})
+ const page=await browser.newPage()
+ let sends=0,fail=false
+ await page.route('https://rmvyihtyizberdinacvd.supabase.co/**',async route=>{
+  assert.match(route.request().url(),/\/auth\/v1\/(signup|resend|recover)/)
+  sends++
+  await route.fulfill({status:fail?429:200,contentType:'application/json',body:JSON.stringify(fail?{code:'over_email_send_rate_limit',msg:'Rate limited'}:{user:{id:'11111111-1111-4111-8111-111111111111',identities:[]},session:null})})
+ })
+ await page.addInitScript(()=>{
+ const storage={}
+ window.__TAURI_INTERNALS__={transformCallback:()=>1,unregisterCallback:()=>{},invoke:async(cmd,args={})=>{
+ if(cmd==='auth_read')return storage[args.key]??null
+ if(cmd==='auth_write'){storage[args.key]=args.value;return}
+ if(cmd==='snapshot')return {game:{running:false,windows:[]},cpu:null,memory:null,disk:null,config:{folder:'test',height:720,fps:30,mbps:6,quota:50,cpu:false},checking:false,encoder:'libx264',active:null,paused:false,scanning:null,version:1,notice:null}
+ if(cmd==='history')return []
+ if(cmd==='plugin:deep-link|get_current')return null
+ return null
+ }}
+ window.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener:()=>{}}
+ })
+ await page.goto('http://127.0.0.1:1420')
+ await page.getByRole('button',{name:'Conta',exact:true}).click()
+ await page.getByLabel('Endereço de e-mail').fill('fixture@example.invalid')
+ await page.getByLabel('Senha',{exact:true}).fill('Test-only-password-123!')
+ await page.getByRole('button',{name:'Criar conta',exact:true}).click()
+ const pt="Verifique sua caixa de entrada. O e-mail do CLUTCH pode chegar à pasta de spam ou lixo eletrônico. Caso isso aconteça, marque-o como 'Não é spam'."
+ await page.getByText(pt,{exact:true}).waitFor()
+ assert.equal(sends,1)
+ assert(await page.getByRole('button',{name:/Reenviar em/}).isDisabled())
+ await page.getByLabel('Endereço de e-mail').fill('corrected@example.invalid')
+ assert(await page.getByRole('button',{name:/Reenviar em/}).isDisabled())
+ assert.equal(await page.getByText(pt,{exact:true}).count(),0)
+ await page.getByLabel('Idioma / Language').selectOption('en')
+ await page.evaluate(()=>localStorage.setItem('clutch-mail-until','0'))
+ await page.reload()
+ await page.getByRole('button',{name:'Account',exact:true}).click()
+ await page.getByLabel('Email address').fill('fixture@example.invalid')
+ await page.getByRole('button',{name:'Reset password',exact:true}).click()
+ await page.getByText("Check your inbox. Emails from CLUTCH may land in your spam or junk folder. If this happens, mark the email as 'Not spam'.",{exact:true}).waitFor()
+ assert.equal(sends,2)
+ fail=true
+ await page.evaluate(()=>localStorage.setItem('clutch-mail-until','0'))
+ await page.reload()
+ await page.getByRole('button',{name:'Account',exact:true}).click()
+ await page.getByLabel('Email address').fill('fixture@example.invalid')
+ await page.getByRole('button',{name:'Reset password',exact:true}).click()
+ await page.getByRole('alert').waitFor()
+ assert.equal(await page.getByText("Check your inbox. Emails from CLUTCH may land in your spam or junk folder. If this happens, mark the email as 'Not spam'.",{exact:true}).count(),0)
+ assert(await page.getByRole('button',{name:/Resend in/}).isDisabled())
+ console.log('PASS email UI contract: signup, recovery, PT/EN exact notice, cooldown, address correction, rate-limit failure. Fixtures only.')
+}finally{await browser?.close();server.kill()}
