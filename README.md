@@ -10,6 +10,10 @@ Gravador e revisor de sessões de Fortnite para Windows x64. Gratuito, de códig
 
 ## Primeiro uso
 
+Na primeira abertura, escolha entrar, criar conta ou continuar como visitante. O modo visitante persiste nas próximas inicializações. A Conta interna gerencia perfil e segurança após autenticação. Para links de e-mail reescritos pelo provedor, há um campo de código no aplicativo; o template remoto precisa incluir `{{ .Token }}` conforme [configuração OTP](docs/EMAIL_OTP.md). OAuth ainda exige validação real do retorno e da sessão.
+
+Na página **Gravações**, também é possível selecionar um MP4 local autorizado. O arquivo é copiado para o diretório configurado e entra na fila de análise após a validação; o conteúdo não é presumido como partida de Fortnite sem evidências.
+
 1. Use Windows 11 x64 com WebView2. Para gravar, o CLUTCH precisa de FFmpeg com `gfxcapture` e FFprobe. Se não os encontrar, a tela oferece instalação via WinGet com consentimento. Essa instalação exige conexão e ainda não foi validada em máquina limpa. O instalador do CLUTCH não incorpora FFmpeg.
 2. Abra o executável ou o instalador NSIS. A Alpha não tem assinatura de editor. Confira a origem e o SHA-256 antes de executar. A análise local independe de conexão. Uma máquina sem WebView2 pode precisar de internet para instalar o runtime.
 3. Em **Configurações**, escolha uma pasta local com espaço, qualidade, bitrate e limite. O padrão é 720p, até 30 FPS, 6 Mbps, 50 GB, H.264 automático, vídeo inteiro sem áudio. O diretório inicial é Vídeos/CLUTCH no perfil do Windows. A troca de pasta tem efeito imediato para os próximos arquivos. A cota considera todas as gravações catalogadas.

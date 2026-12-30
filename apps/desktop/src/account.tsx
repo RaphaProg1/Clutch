@@ -4,10 +4,16 @@ import type { User } from "@supabase/supabase-js";
 import { supabase, oauth, prepareCallback } from "./auth";
 import { CALLBACK, EMAIL_PT, EMAIL_EN, resendSeconds } from "./auth-policy";
 import type { Translate } from "./data";
+import googleG from "./assets/google-g.png";
+import discordSymbol from "./assets/discord-symbol.svg";
 
 import {CloudBackup} from "./cloud-backup";
 type MailKind = "signup" | "recovery" | "email_change";
-export function Account({ t }: { t: Translate }) {
+function savedMailKind(): MailKind {
+  const value = localStorage.getItem("clutch-mail-kind");
+  return value === "recovery" || value === "email_change" ? value : "signup";
+}
+export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: Translate; welcome?: boolean; onAuthenticated?: () => void; onGuest?: () => void }) {
   const [user, setUser] = useState<User | null>(null),
     [loading, load] = useState(true),
     [busy, wait] = useState(false);
@@ -18,7 +24,8 @@ export function Account({ t }: { t: Translate }) {
   const [message, msg] = useState(""),
     [error, err] = useState(""),
     [accepted, accept] = useState(false),
-    [kind, mailKind] = useState<MailKind>("signup");
+    [kind, mailKind] = useState<MailKind>(savedMailKind),
+    [otp, setOtp] = useState("");
   const [until, deadline] = useState(
       Number(localStorage.getItem("clutch-mail-until") ?? 0),
     ),
@@ -26,6 +33,9 @@ export function Account({ t }: { t: Translate }) {
   const [deletion, setDeletion] = useState("");
   const lock = useRef(false);
   const label = (pt: string, en: string) => t(pt, en);
+  useEffect(() => {
+    if (user) onAuthenticated?.();
+  }, [user, onAuthenticated]);
   useEffect(() => {
     let mounted = true;
     supabase.auth
@@ -104,7 +114,7 @@ export function Account({ t }: { t: Translate }) {
     deadline(time);
     localStorage.setItem("clutch-mail-until", String(time));
   }
-  async function action(fn: () => Promise<void>) {
+  async function action(fn: () => Promise<void>, context: "general" | "oauth" = "general") {
     if (lock.current) return;
     lock.current = true;
     wait(true);
@@ -112,8 +122,15 @@ export function Account({ t }: { t: Translate }) {
     msg("");
     try {
       await fn();
-    } catch {
-      err(
+    } catch (failure) {
+      const code = failure instanceof Error ? failure.message : String(failure);
+      const oauthMessage: Record<string, [string, string]> = {
+        auth_protocol: ["Não foi possível registrar o retorno ao CLUTCH.", "Could not register the CLUTCH callback."],
+        auth_browser: ["Não foi possível abrir o navegador padrão.", "Could not open the default browser."],
+        auth_callback: ["A URL de autorização foi rejeitada pelo aplicativo.", "The app rejected the authorization URL."],
+        auth_network: ["O provedor não gerou a autorização. Verifique a conexão e tente novamente.", "Provider authorization was not created. Check the connection and try again."],
+      };
+      err(context === "oauth" && oauthMessage[code] ? label(...oauthMessage[code]) :
         label(
           "Não foi possível concluir. Confira os dados e a conexão. Se houver limite de envio, aguarde antes de tentar novamente.",
           "Unable to complete. Check the details and connection. If sending is rate limited, wait before trying again.",
@@ -129,6 +146,7 @@ export function Account({ t }: { t: Translate }) {
     if (seconds > 0) return;
     accept(false);
     mailKind(type);
+    localStorage.setItem("clutch-mail-kind", type);
     cooldown();
     await prepareCallback();
     let failure: unknown;
@@ -199,7 +217,7 @@ export function Account({ t }: { t: Translate }) {
   return (
     <section className="panel options">
       <h2>
-        {user
+        {welcome ? label("Bem-vindo ao CLUTCH", "Welcome to CLUTCH") : user
           ? label("Sua conta", "Your account")
           : label("Conta opcional", "Optional account")}
       </h2>
@@ -211,6 +229,7 @@ export function Account({ t }: { t: Translate }) {
       </p>
       {user ? (
         <>
+          {localStorage.getItem("clutch-recovery") === "1" && <p role="status">{label("Defina uma nova senha abaixo para concluir a recuperação.", "Set a new password below to finish recovery.")}</p>}
           <p>{user.email}</p><CloudBackup key={user.id} userId={user.id} t={t}/><Community key={`community-${user.id}`} userId={user.id} t={t}/>
           <form
             onSubmit={(e) => {
@@ -271,6 +290,7 @@ export function Account({ t }: { t: Translate }) {
               void action(async () => {
                 const { error } = await supabase.auth.updateUser({ password });
                 if (error) throw error;
+                localStorage.removeItem("clutch-recovery");
                 msg(label("Senha atualizada.", "Password updated."));
               });
             }}
@@ -299,6 +319,7 @@ export function Account({ t }: { t: Translate }) {
                   scope: "local",
                 });
                 if (error) throw error;
+                localStorage.setItem("clutch-entry", "guest");
                 accept(false);
                 msg(
                   label(
@@ -399,18 +420,21 @@ export function Account({ t }: { t: Translate }) {
           </form>
           <div className="row">
             <button
+              className="provider google-provider"
               disabled={busy}
-              onClick={() => void action(() => oauth("google"))}
+              onClick={() => void action(() => oauth("google"), "oauth")}
             >
-              Google
+              <img src={googleG} alt="" />{label("Continuar com Google", "Continue with Google")}
             </button>
             <button
+              className="provider discord-provider"
               disabled={busy}
-              onClick={() => void action(() => oauth("discord"))}
+              onClick={() => void action(() => oauth("discord"), "oauth")}
             >
-              Discord
+              <img src={discordSymbol} alt="" />{label("Continuar com Discord", "Continue with Discord")}
             </button>
           </div>
+          {welcome && <button className="guest-entry" disabled={busy} onClick={onGuest}>{label("Continuar como visitante", "Continue as guest")}</button>}
         </>
       )}
       {busy && (
@@ -435,6 +459,24 @@ export function Account({ t }: { t: Translate }) {
             : label("Reenviar e-mail", "Resend email")}
         </button>
       </div>
+      {((!user && kind !== "email_change") || (user && kind === "email_change")) && (
+        <form onSubmit={(e) => { e.preventDefault(); void action(async () => {
+          if (kind === "recovery") localStorage.setItem("clutch-recovery", "1");
+          const { error } = await supabase.auth.verifyOtp({ email, token: otp, type: kind === "signup" ? "email" : kind });
+          if (error) { localStorage.removeItem("clutch-recovery"); throw error; }
+          setOtp("");
+          msg(kind === "email_change" ? label("Código de alteração confirmado.", "Email change code confirmed.") : kind === "recovery"
+            ? label("Código confirmado. Defina uma nova senha na seção Conta.", "Code confirmed. Set a new password in Account.")
+            : label("Conta confirmada.", "Account confirmed."));
+        }); }}>
+          <fieldset disabled={busy}>
+            <label>{label("Código do e-mail", "Email code")}
+              <input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,8}" minLength={6} maxLength={8} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))} />
+            </label>
+            <button disabled={!email.includes("@") || !/^[0-9]{6,8}$/.test(otp)}>{label("Confirmar código", "Confirm code")}</button>
+          </fieldset>
+        </form>
+      )}
       <p>
         {label(
           "Você pode corrigir o endereço no campo acima. O prazo de reenvio também vale após a correção.",

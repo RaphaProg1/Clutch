@@ -10,7 +10,7 @@ try{
  const page=await browser.newPage()
  let sends=0,fail=false
  await page.route('https://rmvyihtyizberdinacvd.supabase.co/**',async route=>{
-  assert.match(route.request().url(),/\/auth\/v1\/(signup|resend|recover)/)
+  assert.match(route.request().url(),/\/auth\/v1\/(signup|resend|recover|verify)/)
   sends++
   await route.fulfill({status:fail?429:200,contentType:'application/json',body:JSON.stringify(fail?{code:'over_email_send_rate_limit',msg:'Rate limited'}:{user:{id:'11111111-1111-4111-8111-111111111111',identities:[]},session:null})})
  })
@@ -27,7 +27,7 @@ try{
  window.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener:()=>{}}
  })
  await page.goto('http://127.0.0.1:1420')
- await page.getByRole('button',{name:'Conta',exact:true}).click()
+ await page.getByRole('heading',{name:'Bem-vindo ao CLUTCH'}).waitFor()
  await page.getByLabel('Endereço de e-mail').fill('fixture@example.invalid')
  await page.getByLabel('Senha',{exact:true}).fill('Test-only-password-123!')
  await page.getByRole('button',{name:'Criar conta',exact:true}).click()
@@ -41,7 +41,7 @@ try{
  await page.getByLabel('Idioma / Language').selectOption('en')
  await page.evaluate(()=>localStorage.setItem('clutch-mail-until','0'))
  await page.reload()
- await page.getByRole('button',{name:'Account',exact:true}).click()
+ await page.getByRole('heading',{name:'Welcome to CLUTCH'}).waitFor()
  await page.getByLabel('Email address').fill('fixture@example.invalid')
  await page.getByRole('button',{name:'Reset password',exact:true}).click()
  await page.getByText("Check your inbox. Emails from CLUTCH may land in your spam or junk folder. If this happens, mark the email as 'Not spam'.",{exact:true}).waitFor()
@@ -49,11 +49,23 @@ try{
  fail=true
  await page.evaluate(()=>localStorage.setItem('clutch-mail-until','0'))
  await page.reload()
- await page.getByRole('button',{name:'Account',exact:true}).click()
+ await page.getByRole('heading',{name:'Welcome to CLUTCH'}).waitFor()
  await page.getByLabel('Email address').fill('fixture@example.invalid')
  await page.getByRole('button',{name:'Reset password',exact:true}).click()
  await page.getByRole('alert').waitFor()
  assert.equal(await page.getByText("Check your inbox. Emails from CLUTCH may land in your spam or junk folder. If this happens, mark the email as 'Not spam'.",{exact:true}).count(),0)
  assert(await page.getByRole('button',{name:/Resend in/}).isDisabled())
+ await page.getByLabel('Email code').fill('123456')
+ await page.getByRole('button',{name:'Confirm code'}).click()
+ await page.getByRole('alert').waitFor()
+ assert.equal(sends,4)
+ await page.getByRole('button',{name:'Continue as guest'}).click()
+ await page.getByRole('button',{name:'Overview'}).waitFor()
+ await page.reload()
+ await page.getByRole('button',{name:'Overview'}).waitFor()
+ await page.getByRole('button',{name:'Account',exact:true}).click()
+ await page.getByRole('heading',{name:'Guest mode'}).waitFor()
+ await page.getByRole('button',{name:'Sign in or create account'}).click()
+ await page.getByRole('heading',{name:'Welcome to CLUTCH'}).waitFor()
  console.log('PASS email UI contract: signup, recovery, PT/EN exact notice, cooldown, address correction, rate-limit failure. Fixtures only.')
 }finally{await browser?.close();server.kill()}

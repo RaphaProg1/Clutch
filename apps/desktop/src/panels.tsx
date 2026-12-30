@@ -338,7 +338,7 @@ export function Library({
             >
               <span className="thumb">{r.duration ? <Play /> : <Film />}</span>
               <span className="clipname">
-                Fortnite · #{r.id}
+                {r.encoder === "import" ? t("Importado", "Imported") : "Fortnite"} · #{r.id}
                 <small>
                   {new Date(r.started).toLocaleString(t("pt-BR", "en-US"))}
                 </small>

@@ -54,12 +54,14 @@ import { Journal } from "./journal";
 import { Loadout } from "./loadout";
 import { Coach } from "./coach";
 import { Account } from "./account";
-import { listenAuth } from "./auth";
+import { listenAuth, supabase } from "./auth";
 const Training = lazy(() =>
   import("./training").then((m) => ({ default: m.Training })),
 );
 
 function App() {
+  const [entry, setEntry] = useState<"loading" | "welcome" | "ready">("loading");
+  const [authenticated, setAuthenticated] = useState(false);
   const [s, set] = useState<Snapshot>();
   const [rows, list] = useState<RecordRow[]>([]);
   const [page, go] = useState(0);
@@ -75,11 +77,37 @@ function App() {
   const [points, samples] = useState<Sample[]>([]);
   const [clip, watch] = useState<Clip>();
   useEffect(() => {
+    let active = true;
+    supabase.auth.getSession()
+      .then(({ data }) => {
+        if (!active) return;
+        if (data.session) {
+          setAuthenticated(true);
+          localStorage.setItem("clutch-entry", "account");
+          setEntry("ready");
+          if (localStorage.getItem("clutch-recovery") === "1") go(9);
+        } else setEntry(localStorage.getItem("clutch-entry") === "guest" ? "ready" : "welcome");
+      })
+      .catch(() => {
+        if (active) setEntry(localStorage.getItem("clutch-entry") === "guest" ? "ready" : "welcome");
+      });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => setAuthenticated(!!session));
+    return () => subscription.unsubscribe();
+  }, []);
+  useEffect(() => {
     let disposed = false;
     let off: (() => void) | undefined;
     listenAuth((code) => {
       notify(code);
-      go(9);
+      if (code === "auth_ok") {
+        setAuthenticated(true);
+        localStorage.setItem("clutch-entry", "account");
+        setEntry("ready");
+        go(0);
+      }
     })
       .then((fn) => {
         if (disposed) fn();
@@ -173,6 +201,14 @@ function App() {
       choose("");
     }
   }, [s, selected]);
+  if (entry === "loading") return <div className="loading">CLUTCH · {t("Carregando perfil…", "Loading profile…")}</div>;
+  if (entry === "welcome") return (
+    <div className="welcome-screen">
+      <div className="welcome-copy"><div className="welcome-mark">CLUTCH<span>.</span></div><p>Play. Analyze. Improve. Repeat.</p><h1>{t("Seu próximo nível começa aqui.", "Your next level starts here.")}</h1><p>{t("Capture suas partidas, revise evidências e acompanhe sua evolução. Seus dados locais permanecem no seu computador.", "Record matches, review evidence and track your progress. Local data stays on your computer.")}</p></div>
+      <Account t={t} welcome onAuthenticated={() => { setAuthenticated(true); localStorage.setItem("clutch-entry", "account"); setEntry("ready"); go(localStorage.getItem("clutch-recovery") === "1" ? 9 : 0); }} onGuest={() => { localStorage.setItem("clutch-entry", "guest"); setEntry("ready"); go(0); }} />
+      <label className="welcome-language">Idioma / Language <select value={lang} onChange={(e) => language(e.target.value)}><option value="pt-BR">Português</option><option value="en">English</option></select></label>
+    </div>
+  );
   if (!s)
     return (
       <div className="loading">CLUTCH {message ? strings[message] : "…"}</div>
@@ -418,7 +454,7 @@ function App() {
             ) : (
               <Coach t={t} />
             ))}
-          {page === 9 && <Account t={t} />}
+          {page === 9 && (authenticated ? <Account t={t} /> : <section className="panel options"><h2>{t("Modo visitante", "Guest mode")}</h2><p>{t("As gravações e análises locais funcionam sem conta.", "Local recordings and analysis work without an account.")}</p><button className="primary" onClick={() => setEntry("welcome")}>{t("Entrar ou criar conta", "Sign in or create account")}</button></section>)}
           {page === 7 && <Loadout t={t} />}
           {page === 5 && <Journal rows={rows} t={t} onOpen={library.open} />}
           {page === 6 && (
@@ -491,6 +527,10 @@ function App() {
               />
             ) : (
               <>
+                <button disabled={busy || game.running || !s.encoder} onClick={() => run(async () => {
+                  const imported = await invoke<number | null>("import_recording");
+                  if (imported != null) notify(t("Gravação importada. A análise começa com o jogo fechado.", "Recording imported. Analysis starts after the game closes."));
+                })}>{t("Importar gravação MP4", "Import MP4 recording")}</button>
                 {rows.some((r) => r.status === "pending") && game.running && (
                   <p>
                     {t(

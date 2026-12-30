@@ -137,10 +137,10 @@ pub fn open_auth(app: tauri::AppHandle, url: String) -> Res<()> {
     use tauri_plugin_deep_link::DeepLinkExt;
     app.deep_link()
         .register_all()
-        .map_err(|_| "auth_callback")?;
+        .map_err(|_| "auth_protocol")?;
     app.opener()
         .open_url(url, None::<&str>)
-        .map_err(|_| "auth_callback".into())
+        .map_err(|_| "auth_browser".into())
 }
 #[cfg(test)]
 mod tests {
@@ -174,5 +174,5 @@ pub fn register_auth_protocol(app: tauri::AppHandle) -> Res<()> {
     use tauri_plugin_deep_link::DeepLinkExt;
     app.deep_link()
         .register_all()
-        .map_err(|_| "auth_callback".into())
+        .map_err(|_| "auth_protocol".into())
 }

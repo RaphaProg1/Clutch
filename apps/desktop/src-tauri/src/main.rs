@@ -352,6 +352,98 @@ async fn folder(state: State<'_, Shared>) -> Res<Option<PathBuf>> {
     Ok(picked)
 }
 #[tauri::command]
+async fn import_recording(state: State<'_, Shared>) -> Res<Option<i64>> {
+    let shared = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(source) = rfd::FileDialog::new()
+            .add_filter("MP4", &["mp4"])
+            .pick_file()
+        else {
+            return Ok(None);
+        };
+        if windows::game().running || source.to_string_lossy().starts_with(r"\\") {
+            return Err("busy".into());
+        }
+        let metadata = source.symlink_metadata().map_err(|_| "missing")?;
+        if !metadata.is_file()
+            || metadata.file_type().is_symlink()
+            || source.extension().is_none_or(|e| !e.to_string_lossy().eq_ignore_ascii_case("mp4"))
+            || metadata.len() == 0
+        {
+            return Err("damaged".into());
+        }
+        let (folder, tools) = {
+            let a = shared.lock().map_err(|_| "busy")?;
+            if a.busy() || a.scanning.is_some() || a.checking {
+                return Err("busy".into());
+            }
+            let free = windows::disk(&a.cfg.folder).ok_or("space")?.0;
+            let used = a.db.total()?;
+            if free <= metadata.len().saturating_add(GB)
+                || used.saturating_add(metadata.len()) > a.cfg.quota as u64 * GB
+            {
+                return Err("space".into());
+            }
+            (a.cfg.folder.clone(), a.tools.clone().ok_or("tools")?)
+        };
+        let dest = folder.join(format!("CLUTCH-import-{}-{}.mp4", now(), std::process::id()));
+        if dest.exists() {
+            return Err("folder".into());
+        }
+        let temp = dest.with_extension("partial");
+        let imported = (|| -> Res<i64> {
+            use std::io::Read;
+            let mut input = fs::File::open(&source).map_err(|_| "missing")?;
+            let mut output = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&temp)
+                .map_err(|_| "folder")?;
+            let mut buffer = [0u8; 1024 * 1024];
+            let mut copied = 0u64;
+            loop {
+                if windows::game().running {
+                    return Err("deferred".into());
+                }
+                let count = input.read(&mut buffer).map_err(|_| "damaged")?;
+                if count == 0 {
+                    break;
+                }
+                output.write_all(&buffer[..count]).map_err(|_| "space")?;
+                copied += count as u64;
+            }
+            output.sync_all().map_err(|_| "space")?;
+            drop(output);
+            if copied != metadata.len() || windows::game().running {
+                return Err("deferred".into());
+            }
+            let duration = tools.duration(&temp)?;
+            if dest.exists() {
+                return Err("folder".into());
+            }
+            fs::rename(&temp, &dest).map_err(|_| "folder")?;
+            let saved = (|| -> Res<i64> {
+                let mut a = shared.lock().map_err(|_| "busy")?;
+                let stamp = now();
+                a.db.0.execute("INSERT INTO segments(session,started,path,encoder,quality,status,duration,bytes) VALUES(?,?,?,?,?,'pending',?,?)", params![stamp,stamp,dest.to_str().ok_or("folder")?,"import","External MP4",duration,copied]).map_err(db_err)?;
+                let id = a.db.0.last_insert_rowid();
+                a.note("import_recording");
+                Ok(id)
+            })();
+            if saved.is_err() {
+                let _ = fs::remove_file(&dest);
+            }
+            saved
+        })();
+        if imported.is_err() {
+            let _ = fs::remove_file(&temp);
+        }
+        imported.map(Some)
+    })
+    .await
+    .map_err(|_| "busy")?
+}
+#[tauri::command]
 fn video(app: tauri::AppHandle, state: State<Shared>, id: i64) -> Res<Value> {
     let a = state.lock().unwrap();
     let p = a.db.path(id)?;
@@ -542,6 +634,7 @@ fn main() {
             control,
             save,
             folder,
+            import_recording,
             video,
             review,
             remove,

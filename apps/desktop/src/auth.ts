@@ -41,13 +41,13 @@ export async function prepareCallback() {
 }
 export async function handleCallback(raw: string) {
   const code = callbackCode(raw);
-  if (callbackBusy) return;
+  if (callbackBusy) throw Error("auth_busy");
   callbackBusy = true;
   try {
     const at = Number(await secure.getItem("clutch-auth-pending"));
-    if (!pendingValid(at)) throw Error("auth_callback");
+    if (!pendingValid(at)) throw Error("auth_expired");
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (error) throw Error("auth_callback");
+    if (error) throw Error(error.name === "AuthPKCECodeVerifierMissingError" ? "auth_verifier" : "auth_exchange");
     await secure.removeItem("clutch-auth-pending");
   } finally {
     callbackBusy = false;
@@ -58,7 +58,10 @@ export async function listenAuth(report: (message: string) => void) {
     for (const raw of urls)
       void handleCallback(raw)
         .then(() => report("auth_ok"))
-        .catch(() => report("auth_callback"));
+        .catch((error) => report(
+          error instanceof Error && ["auth_busy", "auth_expired", "auth_verifier", "auth_exchange"].includes(error.message)
+            ? error.message : "auth_callback",
+        ));
   };
   const off = await onOpenUrl(process);
   try {

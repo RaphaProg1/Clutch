@@ -113,6 +113,24 @@ button svg,
   display: grid;
   grid-template-columns: 222px 1fr;
 }
+.welcome-screen { min-height: 100vh; display: grid; grid-template-columns: minmax(280px, 1fr) minmax(350px, 520px); gap: clamp(28px, 6vw, 100px); align-items: center; padding: clamp(26px, 6vw, 96px); background: #101114; position: relative; }
+.welcome-copy { max-width: 600px; }
+.welcome-mark { font: italic 800 clamp(56px, 8vw, 120px)/.9 var(--display); letter-spacing: -3px; }
+.welcome-mark span { color: var(--red); }
+.welcome-copy h1 { font: italic 800 clamp(36px, 5vw, 76px)/.98 var(--display); margin: 48px 0 22px; }
+.welcome-copy p { color: var(--soft); max-width: 520px; line-height: 1.65; }
+.welcome-copy .welcome-mark + p { color: #fff; text-transform: uppercase; letter-spacing: .18em; margin-top: 24px; font-size: 11px; font-weight: 700; }
+.welcome-screen > .panel { width: 100%; max-height: calc(100vh - 120px); overflow-y: auto; background: #1c1e24; border: 1px solid var(--line); padding: 30px; }
+.welcome-screen > .panel h2 { font: italic 800 32px var(--display); }
+.welcome-screen .provider { flex: 1; min-width: 150px; gap: 10px; }
+.provider img { width: 20px; height: 20px; object-fit: contain; }
+.google-provider { background: #fff; color: #1f1f1f; border: 1px solid #747775; }
+.google-provider:hover:enabled { background: #f2f2f2; }
+.discord-provider { background: #5865f2; color: #fff; }
+.discord-provider:hover:enabled { background: #4753d9; }
+.guest-entry { width: 100%; background: transparent; border: 1px solid #737782; margin-top: 14px; }
+.welcome-language { position: absolute; right: clamp(26px, 6vw, 96px); top: 20px; display: flex; gap: 12px; align-items: center; }
+@media (max-width: 850px) { .welcome-screen { grid-template-columns: 1fr; padding-top: 78px; } .welcome-copy h1 { margin: 22px 0 12px; } .welcome-screen > .panel { max-height: none; } }
 aside {
   background: #15161b;
   border-right: 1px solid #272930;
