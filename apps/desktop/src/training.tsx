@@ -12,6 +12,16 @@ type Result = {
   elapsed: number;
   settings: string;
 };
+function reactionMean(settings: string): number | null {
+  try {
+    const value = JSON.parse(settings).reaction_mean_ms;
+    return Number.isFinite(value) && value >= 0 && value <= 30000
+      ? value
+      : null;
+  } catch {
+    return null;
+  }
+}
 export function Training({ t }: { t: Translate }) {
   const host = useRef<HTMLDivElement>(null);
   const [active, start] = useState(false),
@@ -81,7 +91,12 @@ export function Training({ t }: { t: Translate }) {
       last = performance.now(),
       elapsed = 0,
       trigger = false,
-      nextVisible = 0;
+      nextVisible = 0,
+      visibleAt = 0,
+      reactionTotal = 0,
+      reactionCount = 0,
+      trackingMs = 0;
+    const started = last;
     const keys = new Set<string>();
     const relocate = () => {
       target.position.set(
@@ -90,6 +105,7 @@ export function Training({ t }: { t: Translate }) {
         -4 - Math.random() * 6,
       );
       target.visible = mode !== "reflex";
+      visibleAt = 0;
       nextVisible = elapsed + 500 + Math.random() * 1500;
     };
     relocate();
@@ -101,6 +117,10 @@ export function Training({ t }: { t: Translate }) {
       ray.setFromCamera(center, camera);
       if (target.visible && ray.intersectObject(target).length) {
         count++;
+        if (mode === "reflex" && visibleAt > 0) {
+          reactionTotal += performance.now() - visibleAt;
+          reactionCount++;
+        }
         relocate();
       }
       hit(count);
@@ -154,7 +174,13 @@ export function Training({ t }: { t: Translate }) {
             hits: count,
             shots: total,
             elapsed_ms: Math.round(elapsed),
-            settings: JSON.stringify({ sensitivity, deadzone }),
+            settings: JSON.stringify({
+              sensitivity,
+              deadzone,
+              ...(mode === "reflex" && reactionCount > 0
+                ? { reaction_mean_ms: Math.round(reactionTotal / reactionCount), reaction_count: reactionCount }
+                : {}),
+            }),
           },
         });
         await refresh();
@@ -165,7 +191,7 @@ export function Training({ t }: { t: Translate }) {
     const loop = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.1);
       last = now;
-      elapsed += dt * 1000;
+      elapsed = now - started;
       remaining(Math.max(0, 30 - Math.floor(elapsed / 1000)));
       const pad =
         peripheral === "controller"
@@ -207,13 +233,20 @@ export function Training({ t }: { t: Translate }) {
           2.5 + Math.sin(elapsed / 1400),
           -7,
         );
-        ray.setFromCamera(center, camera);
-        total++;
-        if (ray.intersectObject(target).length) count++;
+        trackingMs += dt * 1000;
+        while (trackingMs >= 50) {
+          trackingMs -= 50;
+          ray.setFromCamera(center, camera);
+          total++;
+          if (ray.intersectObject(target).length) count++;
+        }
         hit(count);
         shot(total);
       }
-      if (mode === "reflex" && elapsed >= nextVisible) target.visible = true;
+      if (mode === "reflex" && !target.visible && elapsed >= nextVisible) {
+        target.visible = true;
+        visibleAt = performance.now();
+      }
       renderer.render(scene, camera);
       if (elapsed >= 30000) {
         void finish();
@@ -312,6 +345,7 @@ export function Training({ t }: { t: Translate }) {
           <p>
             {seconds}s · {hits}/{shots} ·{" "}
             {shots ? Math.round((hits / shots) * 100) : 0}%
+            {mode === "tracking" && ` · ${t("amostras de 50 ms", "50 ms samples")}`}
           </p>
           <div
             ref={host}
@@ -349,6 +383,8 @@ export function Training({ t }: { t: Translate }) {
           {r.hits}/{r.shots} ·{" "}
           {r.shots ? Math.round((r.hits / r.shots) * 100) : 0}% ·{" "}
           {(r.elapsed / 1000).toFixed(1)}s
+          {r.mode === "reflex" && reactionMean(r.settings) !== null &&
+            ` · ${reactionMean(r.settings)} ms ${t("reação média", "mean reaction")}`}
         </p>
       ))}
     </section>

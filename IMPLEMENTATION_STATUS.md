@@ -7,10 +7,10 @@ Objetivo: 1.0 funcional. Versão atual: `0.2.0-alpha.1` experimental. Compilaç�
 | Captura | Tauri/Rust, janela Fortnite externa, WGC via FFmpeg, encoder NVENC/QSV/AMF/CPU, pausa, cota, player e recorte | Partida real, início/fim automáticos, áudio opcional, highlights automáticos, FFmpeg em máquina limpa |
 | Análise | Quadros escuros/mudanças visuais conservadores, timestamps, diário manual por partida, gravidade e confiança | HUD/OCR, eventos e erros automáticos; modelos e dados anotados licenciados |
 | Aprendizado | Perfis por modo/periférico, peso temporal, recomendações após sete partidas revisadas com evidência em três; chat textual por regras | LLM, validação em jogo, confiança calibrada, evolução avançada |
-| Treino | Arena Three.js com flick, tracking, reflexo, movimento, Gamepad API e histórico SQLite | Controle físico não testado; reação em ms, construção, edição e adaptação completa |
+| Treino | Arena Three.js com flick, tracking amostrado a cada 50 ms, reflexo com latência média dos acertos, movimento, Gamepad API e histórico SQLite | Exercícios e controle físico não testados nesta revisão; construção, edição e adaptação completa |
 | Sensibilidade | Histórico local de DPI, ADS, build/edit, deadzone, curva e binds textuais | Teste comparativo e recomendações causais verificadas |
 | Conta | Supabase público, cadastro/login, OAuth Google/Discord PKCE, deep link Tauri, DPAPI, perfil, logout, recuperação, mudança de senha/e-mail, exclusão via RPC | Sessões e callbacks reais; migrations RPC remotas; MFA e avatar |
-| E-mail | Avisos literais PT-BR/EN, 60 s entre reenvios, correção do endereço, falhas genéricas | Entrega e links reais não verificados |
+| E-mail | Avisos literais PT-BR/EN, 60 s entre reenvios, correção do endereço, falhas genéricas | Usuário confirmou recebimento; clique abriu página vazia. Reteste do link necessário após instalar o novo build |
 | Nuvem | Backup local; upload JSON explícito de até 8 MiB, revisão com conflito e download | Migration 003, restauração segura, sincronização incremental e teste entre duas contas |
 | Social e distribuição | Perfil público/privado, publicação voluntária de resumo estatístico, listagem e exclusão de relatórios próprios, envio de denúncia, CI, MIT, NSIS | Fluxos sociais não testados com contas reais; amigos, equipes, ranking confiável, moderação operacional, atualizações assinadas, instalador assinado, 1.0 |
 
@@ -19,7 +19,7 @@ Objetivo: 1.0 funcional. Versão atual: `0.2.0-alpha.1` experimental. Compilaç�
 - Cargo nesta revisão: 10 testes Rust passaram, 1 teste de vídeo ignorado; 4 testes de visão passaram. Execução com teste de vídeo ignorado falhou por `deferred` porque Fortnite está aberto. `clippy --release --all-targets -D warnings` passou.
 - Frontend nesta revisão: 7 testes Vitest e 5 testes Node do motor de coach passaram. Teste isolado de UI de e-mail aprovado com respostas simuladas. ESLint, TypeScript e Vite passaram. Os bundles maiores que 500 kB geraram aviso de otimização, sem falha.
 - Supabase `/auth/v1/settings`: HTTP 200, email/Google/Discord habilitados. Tabelas iniciais rejeitaram leitura anônima com 401; RLS entre usuários autenticados não testada.
-- Endereço de teste autorizado pelo usuário: confirmação reenviada às 16:21:30 UTC e recuperação solicitada às 21:15:42 UTC; ambas HTTP 200. Só o aceite pelo servidor foi observado. Endereço não versionado.
+- Endereço de teste autorizado pelo usuário: confirmação reenviada às 16:21:30 UTC e recuperação solicitada às 21:15:42 UTC; ambas HTTP 200. O usuário confirmou recebimento e falha ao clicar; o destino abriu uma página vazia por redirecionamento de rastreamento. Endereço não versionado.
 - Sem teste completo de login, OAuth, deep link com app aberto/fechado, links de e-mail ou exclusão.
 - O usuário confirmou recebimento, mas o clique abriu uma página vazia via rastreador de cliques do provedor. O protocolo `clutch` não estava registrado no Windows durante esse teste (`HKCU\\Software\\Classes\\clutch` ausente). O app agora solicita registro por usuário ao iniciar, além do instalador e da preparação do callback. O clique posterior ainda precisa de reteste; o provedor pode continuar bloqueando o redirecionamento. O link recebido não foi aberto nem salvo.
 
