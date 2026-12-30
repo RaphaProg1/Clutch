@@ -22,6 +22,7 @@ use std::{
 };
 use store::{db_err, Db};
 use tauri::{Manager, State};
+use tauri_plugin_deep_link::DeepLinkExt;
 use windows::Target;
 type Res<T> = Result<T, String>;
 type Shared = Arc<Mutex<App>>;
@@ -491,6 +492,9 @@ fn main() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            // Portable builds need a per-user protocol registration as well.
+            // Installers register the scheme separately during installation.
+            let _ = app.deep_link().register_all();
             let home = app.path().app_local_data_dir()?;
             fs::create_dir_all(&home)?;
             let db = Db::open(&home.join("clutch.sqlite"))?;

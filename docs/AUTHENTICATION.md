@@ -31,4 +31,6 @@ A verificação pública já confirmou /auth/v1/settings HTTP 200 com email, Goo
 
 ## Limitações
 
+Teste autorizado em 30/12/2026: os e-mails foram recebidos, mas o clique abriu uma página vazia por um redirecionamento de rastreamento do provedor SMTP. O protocolo `clutch` ainda não constava no registro do Windows naquele momento, pois o novo instalador não havia sido instalado. O aplicativo agora registra o protocolo também ao iniciar. Retestar após instalar o build atualizado, iniciar o app e solicitar um novo e-mail pela tela Conta. Se o rastreamento continuar impedindo o redirecionamento, é necessária uma alteração na configuração do provedor/template ou um callback HTTPS intermediário compatível com PKCE. Não abra nem registre links de autenticação em ferramentas de diagnóstico; eles podem conter credenciais temporárias.
+
 MFA, avatar, exclusão da sessão offline, restauração e sincronização incremental completa ainda não estão implementados. O backup remoto é manual, com detecção de conflito e download JSON. A leitura local retorna os 100 registros recentes de treinos e configurações, além do diário. Nenhuma gravação ou caminho de vídeo é enviado.

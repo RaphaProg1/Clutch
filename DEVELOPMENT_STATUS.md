@@ -1,4 +1,5 @@
 # Estado do desenvolvimento
+Atualização de 30/12/2026: esta tabela registra a primeira iteração experimental. Para o estado mais recente, incluindo conta opcional Supabase, e-mails, integração de comunidade e validações desta sessão, leia `IMPLEMENTATION_STATUS.md`. As migrations incrementais 002 e 003 continuam pendentes no servidor. A Release 1.0 ainda não foi atingida.
 Build experimental 0.2.0-alpha.1. A Release 1.0 permanece como objetivo e não foi atingida.
 Nenhuma publicação externa foi realizada. As etapas abaixo não são marcos concluídos.
 

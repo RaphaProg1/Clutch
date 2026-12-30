@@ -9,3 +9,5 @@
 ## 0.2.0-alpha.1 · Experimental
 
 Partidas e evidências manuais, prioridades com ponderação temporal, registro de sensibilidade, arena 3D, recorte de vídeo, backup e bootstrap WinGet. Migration Supabase inicial não ativada. Etapas do roadmap permanecem parciais.
+
+Atualização experimental de 30/12/2026: conta opcional Supabase com sessão DPAPI, OAuth PKCE e deep link, avisos de e-mail em PT-BR/EN com reenvio após 60 segundos, backup remoto manual com controle de revisão, consulta local ao coach e relatórios voluntários de comunidade. As migrations remotas 002/003, callbacks reais e demais recursos da versão 1.0 ainda precisam de validação ou implementação.

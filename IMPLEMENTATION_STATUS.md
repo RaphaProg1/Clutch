@@ -21,6 +21,7 @@ Objetivo: 1.0 funcional. Versão atual: `0.2.0-alpha.1` experimental. Compilaç�
 - Supabase `/auth/v1/settings`: HTTP 200, email/Google/Discord habilitados. Tabelas iniciais rejeitaram leitura anônima com 401; RLS entre usuários autenticados não testada.
 - Endereço de teste autorizado pelo usuário: confirmação reenviada às 16:21:30 UTC e recuperação solicitada às 21:15:42 UTC; ambas HTTP 200. Só o aceite pelo servidor foi observado. Endereço não versionado.
 - Sem teste completo de login, OAuth, deep link com app aberto/fechado, links de e-mail ou exclusão.
+- O usuário confirmou recebimento, mas o clique abriu uma página vazia via rastreador de cliques do provedor. O protocolo `clutch` não estava registrado no Windows durante esse teste (`HKCU\\Software\\Classes\\clutch` ausente). O app agora solicita registro por usuário ao iniciar, além do instalador e da preparação do callback. O clique posterior ainda precisa de reteste; o provedor pode continuar bloqueando o redirecionamento. O link recebido não foi aberto nem salvo.
 
 ## SQL e ambiente
 
