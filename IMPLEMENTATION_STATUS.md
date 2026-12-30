@@ -34,3 +34,9 @@ O caminho Rust informado `D:\DevStorage\User.rustup\toolchains\stable-x86_64-pc-
 Conta: `apps/desktop/src/account.tsx`, `auth.ts`, `auth-policy.ts`, `apps/desktop/src-tauri/src/auth_store.rs`, `docs/AUTHENTICATION.md`. Aprendizado: `coach-engine.ts`, `coach-chat.tsx`, `journal.tsx`, `src-tauri/src/learning.rs`. Captura: `src-tauri/src/main.rs`, `media.rs`, `archive.rs`. Treino: `training.tsx`.
 
 Concluir build e artefatos recentes, validar UI nativa e callbacks com conta autorizada, testar RLS com duas contas, obter gameplay licenciada/anotada para visão e completar as áreas pendentes da tabela. Ver também `DEVELOPMENT_STATUS.md` e `NEXT_TASKS.md`.
+
+## Artefatos desta revisão
+
+Build Tauri/NSIS concluído em Windows x64. Instalador: `artifacts/experimental-auth/CLUTCH_0.2.0-alpha.1_x64-setup.exe` (5.901.296 bytes); executável portátil: `artifacts/experimental-auth/portable/CLUTCH.exe` (14.545.408 bytes, com LICENSE e NOTICES ao lado); código-fonte: `artifacts/experimental-auth/CLUTCH-0.2.0-alpha.1-source.zip`. Hashes em `artifacts/experimental-auth/SHA256SUMS.txt`. O instalador não tem assinatura digital. O ZIP foi criado com `git archive` e verificado sem vídeos, bancos, caches, variáveis de ambiente ou dependências regeneráveis.
+
+O novo executável não foi aberto nesta sessão porque Fortnite continuou em execução. Consumo de RAM, GPU e impacto no FPS do build novo não foram medidos. O registro de protocolo na inicialização e o link de e-mail precisam de reteste após instalação. Nenhuma release foi publicada.
