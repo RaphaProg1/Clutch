@@ -19,21 +19,32 @@ create table public.user_blocks (
   check (blocker <> blocked)
 );
 create index user_blocks_blocked on public.user_blocks(blocked);
+create table public.friend_request_daily (
+  requester uuid not null references auth.users(id) on delete cascade,
+  day date not null,
+  sent integer not null check(sent between 1 and 20),
+  primary key(requester,day)
+);
 alter table public.friend_requests enable row level security;
 alter table public.user_blocks enable row level security;
+alter table public.friend_request_daily enable row level security;
 create policy friend_requests_participants on public.friend_requests for select to authenticated using (requester=auth.uid() or recipient=auth.uid());
 create policy user_blocks_owner on public.user_blocks for select to authenticated using (blocker=auth.uid());
-revoke all on public.friend_requests,public.user_blocks from public,anon,authenticated;
+revoke all on public.friend_requests,public.user_blocks,public.friend_request_daily from public,anon,authenticated;
 grant select on public.friend_requests,public.user_blocks to authenticated;
 
 create function public.request_friend(target uuid) returns uuid
 language plpgsql security definer set search_path='' as $$
-declare subject uuid := auth.uid(); found uuid;
+declare subject uuid := auth.uid(); found uuid; quota integer;
 begin
   if subject is null or target is null or subject=target then raise exception 'Invalid target' using errcode='22023'; end if;
   if not exists(select 1 from public.profiles where id=target and visibility='public') then raise exception 'Profile unavailable' using errcode='22023'; end if;
   if exists(select 1 from public.user_blocks where (blocker=subject and blocked=target) or (blocker=target and blocked=subject)) then raise exception 'Blocked' using errcode='42501'; end if;
   if (select count(*) from public.friend_requests where requester=subject and status='pending')>=20 then raise exception 'Pending request limit' using errcode='42501'; end if;
+  insert into public.friend_request_daily(requester,day,sent) values(subject,current_date,1)
+  on conflict(requester,day) do update set sent=public.friend_request_daily.sent+1 where public.friend_request_daily.sent<20
+  returning sent into quota;
+  if quota is null then raise exception 'Daily request limit' using errcode='42501'; end if;
   insert into public.friend_requests(requester,recipient) values(subject,target)
   on conflict do nothing returning id into found;
   if found is null then select id into found from public.friend_requests where (requester=subject and recipient=target) or (requester=target and recipient=subject); end if;
