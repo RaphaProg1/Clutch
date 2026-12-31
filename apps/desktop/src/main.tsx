@@ -50,11 +50,11 @@ import "@fontsource-variable/inter";
 import "@fontsource/barlow-condensed/latin-800-italic.css";
 import "@fontsource/barlow-condensed/latin-800.css";
 import "./style.css";
-import { Journal } from "./journal";
-import { Loadout } from "./loadout";
-import { Coach } from "./coach";
 import { Account } from "./account";
 import { listenAuth, supabase } from "./auth";
+const Journal = lazy(() => import("./journal").then((module) => ({ default: module.Journal })));
+const Loadout = lazy(() => import("./loadout").then((module) => ({ default: module.Loadout })));
+const Coach = lazy(() => import("./coach").then((module) => ({ default: module.Coach })));
 const Training = lazy(() =>
   import("./training").then((m) => ({ default: m.Training })),
 );
@@ -453,11 +453,11 @@ function App() {
                 )}
               </p>
             ) : (
-              <Coach t={t} />
+              <Suspense fallback={<p>{t("Carregando treinador…", "Loading coach…")}</p>}><Coach t={t} /></Suspense>
             ))}
           {page === 9 && (authenticated ? <Account t={t} /> : <section className="panel options"><h2>{t("Modo visitante", "Guest mode")}</h2><p>{t("As gravações e análises locais funcionam sem conta.", "Local recordings and analysis work without an account.")}</p><button className="primary" onClick={() => setEntry("welcome")}>{t("Entrar ou criar conta", "Sign in or create account")}</button></section>)}
-          {page === 7 && <Loadout t={t} />}
-          {page === 5 && <Journal rows={rows} t={t} onOpen={library.open} />}
+          {page === 7 && <Suspense fallback={<p>{t("Carregando configurações…", "Loading settings…")}</p>}><Loadout t={t} /></Suspense>}
+          {page === 5 && <Suspense fallback={<p>{t("Carregando partidas…", "Loading matches…")}</p>}><Journal rows={rows} t={t} onOpen={library.open} /></Suspense>}
           {page === 6 && (
             <Suspense fallback={<p>…</p>}>
               {s.game.running ? (

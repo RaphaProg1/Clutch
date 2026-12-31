@@ -1,5 +1,4 @@
-import { Community } from "./community";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase, oauth, prepareCallback } from "./auth";
 import { CALLBACK, EMAIL_PT, EMAIL_EN, resendSeconds } from "./auth-policy";
@@ -7,7 +6,8 @@ import type { Translate } from "./data";
 import googleG from "./assets/google-g.png";
 import discordSymbol from "./assets/discord-symbol.svg";
 
-import {CloudBackup} from "./cloud-backup";
+const Community = lazy(() => import("./community").then((module) => ({ default: module.Community })));
+const CloudBackup = lazy(() => import("./cloud-backup").then((module) => ({ default: module.CloudBackup })));
 type MailKind = "signup" | "recovery" | "email_change";
 function savedMailKind(): MailKind {
   const value = localStorage.getItem("clutch-mail-kind");
@@ -230,7 +230,7 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
       {user ? (
         <>
           {localStorage.getItem("clutch-recovery") === "1" && <p role="status">{label("Defina uma nova senha abaixo para concluir a recuperação.", "Set a new password below to finish recovery.")}</p>}
-          <p>{user.email}</p><CloudBackup key={user.id} userId={user.id} t={t}/><Community key={`community-${user.id}`} userId={user.id} t={t}/>
+          <p>{user.email}</p><Suspense fallback={<p>{label("Carregando dados da conta…", "Loading account data…")}</p>}><CloudBackup key={user.id} userId={user.id} t={t}/><Community key={`community-${user.id}`} userId={user.id} t={t}/></Suspense>
           <form
             onSubmit={(e) => {
               e.preventDefault();

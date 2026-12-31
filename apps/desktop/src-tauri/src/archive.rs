@@ -122,9 +122,17 @@ fn merge_cloud_training(db: &mut Db, json: &str) -> Res<(usize, usize)> {
     let mut practice = 0;
     let mut loadouts = 0;
     for row in &data.practice {
+        let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM practice WHERE created=? AND mode=? AND peripheral=? AND hits=? AND shots=? AND elapsed_ms=? AND settings=?)", params![row.date,row.mode,row.peripheral,row.hits,row.shots,row.elapsed,row.settings], |r| r.get(0)).map_err(db_err)?;
+        if exists {
+            continue;
+        }
         practice += tx.execute("INSERT OR IGNORE INTO practice(created,mode,peripheral,hits,shots,elapsed_ms,settings,cloud_origin) VALUES(?,?,?,?,?,?,?,?)", params![row.date,row.mode,row.peripheral,row.hits,row.shots,row.elapsed,row.settings,origin("practice",row)?]).map_err(db_err)?;
     }
     for row in &data.loadouts {
+        let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM loadouts WHERE created=? AND peripheral=? AND value=?)", params![row.date,row.peripheral,row.value], |r| r.get(0)).map_err(db_err)?;
+        if exists {
+            continue;
+        }
         loadouts += tx.execute("INSERT OR IGNORE INTO loadouts(created,peripheral,value,cloud_origin) VALUES(?,?,?,?)", params![row.date,row.peripheral,row.value,origin("loadout",row)?]).map_err(db_err)?;
     }
     tx.commit().map_err(db_err)?;
@@ -304,6 +312,19 @@ mod tests {
         let text = payload.to_string();
         assert_eq!(merge_cloud_training(&mut db, &text).unwrap(), (1, 1));
         assert_eq!(merge_cloud_training(&mut db, &text).unwrap(), (0, 0));
+        let mut original = Db::open(&dir.path().join("original.sqlite")).unwrap();
+        original.0.execute("INSERT INTO practice(created,mode,peripheral,hits,shots,elapsed_ms,settings) VALUES(?,'precision','mouse',8,10,30000,'{}')", [payload["practice"][0]["date"].as_i64().unwrap()]).unwrap();
+        original
+            .0
+            .execute(
+                "INSERT INTO loadouts(created,peripheral,value) VALUES(?,'controller',?)",
+                params![
+                    payload["loadouts"][0]["date"].as_i64().unwrap(),
+                    payload["loadouts"][0]["value"].as_str().unwrap()
+                ],
+            )
+            .unwrap();
+        assert_eq!(merge_cloud_training(&mut original, &text).unwrap(), (0, 0));
         let mut invalid = payload;
         invalid["practice"][0]["hits"] = serde_json::json!(11);
         assert!(merge_cloud_training(&mut db, &invalid.to_string()).is_err());
