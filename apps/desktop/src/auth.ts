@@ -40,6 +40,13 @@ export async function prepareCallback() {
   await secure.setItem("clutch-auth-pending", String(Date.now()));
 }
 export async function handleCallback(raw: string) {
+  try {
+    const returned = new URL(raw);
+    if (returned.protocol === "clutch:" && returned.hostname === "auth" && returned.pathname === "/callback" && returned.searchParams.get("error") === "access_denied")
+      throw Error("auth_denied");
+  } catch (error) {
+    if (error instanceof Error && error.message === "auth_denied") throw error;
+  }
   const code = callbackCode(raw);
   if (callbackBusy) throw Error("auth_busy");
   callbackBusy = true;
@@ -59,7 +66,7 @@ export async function listenAuth(report: (message: string) => void) {
       void handleCallback(raw)
         .then(() => report("auth_ok"))
         .catch((error) => report(
-          error instanceof Error && ["auth_busy", "auth_expired", "auth_verifier", "auth_exchange"].includes(error.message)
+          error instanceof Error && ["auth_busy", "auth_expired", "auth_verifier", "auth_exchange", "auth_denied"].includes(error.message)
             ? error.message : "auth_callback",
         ));
   };

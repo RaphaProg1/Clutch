@@ -89,6 +89,7 @@ export function labels(t: Translate): Record<string, string> {
     auth_verifier: t("A verificação PKCE não foi encontrada. Inicie o login novamente neste dispositivo.", "PKCE verifier missing. Start sign-in again on this device."),
     auth_exchange: t("O provedor retornou ao CLUTCH, mas o Supabase recusou a sessão. Tente novamente.", "Provider returned to CLUTCH, but Supabase rejected the session. Try again."),
     auth_busy: t("Outra autenticação está em andamento.", "Another sign-in is in progress."),
+    auth_denied: t("A autorização foi cancelada ou negada pelo provedor.", "Authorization was cancelled or denied by the provider."),
     auth_protocol: t("Não foi possível registrar o protocolo de retorno do CLUTCH.", "Could not register CLUTCH callback protocol."),
     auth_browser: t("Não foi possível abrir o navegador padrão.", "Could not open the default browser."),
     auth_storage: t(

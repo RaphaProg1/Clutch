@@ -16,18 +16,25 @@ try{
  })
  await page.addInitScript(()=>{
  const storage={}
+ window.__TEST_OPEN_AUTH=[]
  window.__TAURI_INTERNALS__={transformCallback:()=>1,unregisterCallback:()=>{},invoke:async(cmd,args={})=>{
  if(cmd==='auth_read')return storage[args.key]??null
  if(cmd==='auth_write'){storage[args.key]=args.value;return}
  if(cmd==='snapshot')return {game:{running:false,windows:[]},cpu:null,memory:null,disk:null,config:{folder:'test',height:720,fps:30,mbps:6,quota:50,cpu:false},checking:false,encoder:'libx264',active:null,paused:false,scanning:null,version:1,notice:null}
  if(cmd==='history')return []
- if(cmd==='plugin:deep-link|get_current')return null
+ if(cmd==='plugin:deep-link|get_current'){const callback=localStorage.getItem('clutch-ui-test-callback');return callback?[callback]:null}
+ if(cmd==='open_auth'){window.__TEST_OPEN_AUTH.push(args.url);return}
  return null
  }}
  window.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener:()=>{}}
  })
  await page.goto('http://127.0.0.1:1420')
  await page.getByRole('heading',{name:'Bem-vindo ao CLUTCH'}).waitFor()
+ await page.getByRole('button',{name:'Continuar com Google'}).click()
+ await page.waitForFunction(()=>window.__TEST_OPEN_AUTH.length===1)
+ await page.getByRole('button',{name:'Continuar com Discord'}).click()
+ await page.waitForFunction(()=>window.__TEST_OPEN_AUTH.length===2)
+ assert.deepEqual(await page.evaluate(()=>window.__TEST_OPEN_AUTH.map(url=>new URL(url).searchParams.get('provider'))),['google','discord'])
  await page.getByLabel('Endereço de e-mail').fill('fixture@example.invalid')
  await page.getByLabel('Senha',{exact:true}).fill('Test-only-password-123!')
  await page.getByRole('button',{name:'Criar conta',exact:true}).click()
@@ -67,5 +74,8 @@ try{
  await page.getByRole('heading',{name:'Guest mode'}).waitFor()
  await page.getByRole('button',{name:'Sign in or create account'}).click()
  await page.getByRole('heading',{name:'Welcome to CLUTCH'}).waitFor()
- console.log('PASS email UI contract: signup, recovery, PT/EN exact notice, cooldown, address correction, rate-limit failure. Fixtures only.')
+ await page.evaluate(()=>{localStorage.removeItem('clutch-entry');localStorage.setItem('clutch-ui-test-callback','clutch://auth/callback?error=access_denied')})
+ await page.reload()
+ await page.getByRole('alert').getByText('Authorization was cancelled or denied by the provider.').waitFor()
+ console.log('PASS onboarding UI: Google/Discord OAuth dispatch, signup, recovery, PT/EN notices, cooldown, email correction, rate-limit failure, guest persistence. Fixtures only.')
 }finally{await browser?.close();server.kill()}

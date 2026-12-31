@@ -204,6 +204,7 @@ function App() {
   if (entry === "loading") return <div className="loading">CLUTCH · {t("Carregando perfil…", "Loading profile…")}</div>;
   if (entry === "welcome") return (
     <div className="welcome-screen">
+      {message && <div className="welcome-alert" role="alert">{strings[message] ?? t("Não foi possível concluir a operação.", "Could not complete the operation.")}</div>}
       <div className="welcome-copy"><div className="welcome-mark">CLUTCH<span>.</span></div><p>Play. Analyze. Improve. Repeat.</p><h1>{t("Seu próximo nível começa aqui.", "Your next level starts here.")}</h1><p>{t("Capture suas partidas, revise evidências e acompanhe sua evolução. Seus dados locais permanecem no seu computador.", "Record matches, review evidence and track your progress. Local data stays on your computer.")}</p></div>
       <Account t={t} welcome onAuthenticated={() => { setAuthenticated(true); localStorage.setItem("clutch-entry", "account"); setEntry("ready"); go(localStorage.getItem("clutch-recovery") === "1" ? 9 : 0); }} onGuest={() => { localStorage.setItem("clutch-entry", "guest"); setEntry("ready"); go(0); }} />
       <label className="welcome-language">Idioma / Language <select value={lang} onChange={(e) => language(e.target.value)}><option value="pt-BR">Português</option><option value="en">English</option></select></label>

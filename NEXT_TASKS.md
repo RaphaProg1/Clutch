@@ -1,6 +1,10 @@
 # Próximas tarefas executáveis
 
+Último checkpoint: laboratório 3D ampliado, chat local persistido via migration SQLite `003.sql`, timeout da instalação WinGet. A migration SQLite é automática e preserva v1/v2; o Supabase remoto continua com migrations 002/003 pendentes. Cargo, Clippy, frontend, Python, teste isolado de onboarding e build Tauri sem bundle passaram. O novo executável compilado fica em `%LOCALAPPDATA%\clutch-build-alpha\release\clutch.exe`; não é uma entrega 1.0 validada. Ao retomar, testar sessão real do laboratório, chat persistido no app, importação MP4 e OAuth com mensagem de erro segura. Não criar instalador rotulado 1.0 até os requisitos essenciais funcionarem. Não publicar release.
+
 Continuação de onboarding: a entrada inicial e OTP de e-mail estão implementados no frontend. O usuário confirmou que `clutch://` abre o aplicativo, mas OAuth Google/Discord e conclusão dos links ainda não foram validados. Configuração externa agrupada para o próximo teste: incluir `{{ .Token }}` nos templates Supabase Confirm signup, Reset password e Change email address; testar as migrations incrementais 002/003 com duas contas antes de aplicá-las; confirmar as URLs de redirecionamento OAuth de Google/Discord e executar um login humano autorizado. Não solicitar segredos ao cliente. Veja `docs/EMAIL_OTP.md`.
+
+O início remoto de OAuth já foi observado: Supabase redireciona ambos provedores para seus domínios com callback correto no projeto. A falha reportada está depois dessa resposta. No próximo teste humano, anotar apenas a mensagem de erro categorizada exibida pelo CLUTCH ou pelo provedor, sem copiar URL, código ou token.
 
 Importação local de MP4: comando `import_recording` copia um arquivo autorizado pelo seletor de arquivos, respeita quota e reserva de disco, valida duração e registra como `pending` para análise com Fortnite fechado. Testar manualmente com MP4 real e verificar player, análise, exclusão e falta de espaço. Nenhum vídeo foi importado nesta sessão.
 

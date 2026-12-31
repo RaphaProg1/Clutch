@@ -130,6 +130,7 @@ button svg,
 .discord-provider:hover:enabled { background: #4753d9; }
 .guest-entry { width: 100%; background: transparent; border: 1px solid #737782; margin-top: 14px; }
 .welcome-language { position: absolute; right: clamp(26px, 6vw, 96px); top: 20px; display: flex; gap: 12px; align-items: center; }
+.welcome-alert { position: absolute; top: 68px; left: clamp(26px, 6vw, 96px); right: clamp(26px, 6vw, 96px); border: 1px solid var(--red); background: #2b181c; padding: 12px 16px; z-index: 2; }
 @media (max-width: 850px) { .welcome-screen { grid-template-columns: 1fr; padding-top: 78px; } .welcome-copy h1 { margin: 22px 0 12px; } .welcome-screen > .panel { max-height: none; } }
 aside {
   background: #15161b;

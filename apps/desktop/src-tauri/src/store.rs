@@ -21,12 +21,18 @@ impl Db {
                     .map_err(db_err)?;
                 tx.commit().map_err(db_err)?
             }
-            1 | 2 => (),
+            1..=3 => (),
             _ => return Err("database".into()),
         }
         if version < 2 {
             let tx = db.unchecked_transaction().map_err(db_err)?;
             tx.execute_batch(include_str!("../migrations/002.sql"))
+                .map_err(db_err)?;
+            tx.commit().map_err(db_err)?;
+        }
+        if version < 3 {
+            let tx = db.unchecked_transaction().map_err(db_err)?;
+            tx.execute_batch(include_str!("../migrations/003.sql"))
                 .map_err(db_err)?;
             tx.commit().map_err(db_err)?;
         }
@@ -163,5 +169,35 @@ mod tests {
         assert_eq!(db.list().unwrap()[0]["count"], 1);
         db.0.execute("DELETE FROM segments", []).unwrap();
         assert!(db.events(id).unwrap().is_empty());
+    }
+    #[test]
+    fn chat_migration_preserves_existing_rows_and_isolates_profiles() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("legacy.db");
+        let old = Connection::open(&path).unwrap();
+        old.execute_batch(include_str!("../migrations/001.sql"))
+            .unwrap();
+        old.execute_batch(include_str!("../migrations/002.sql"))
+            .unwrap();
+        old.execute("INSERT INTO practice(created,mode,peripheral,hits,shots,elapsed_ms,settings) VALUES(1,'flick','mouse',1,2,30000,'{}')", []).unwrap();
+        drop(old);
+        let db = Db::open(&path).unwrap();
+        let version: i64 =
+            db.0.query_row("PRAGMA user_version", [], |r| r.get(0))
+                .unwrap();
+        assert_eq!(version, 3);
+        let practice_count: i64 =
+            db.0.query_row("SELECT count(*) FROM practice", [], |r| r.get(0))
+                .unwrap();
+        assert_eq!(practice_count, 1);
+        db.0.execute("INSERT INTO coach_messages(created,mode,peripheral,question,answer) VALUES(1,'BR Solo','mouse','Q','A')", []).unwrap();
+        let other: i64 =
+            db.0.query_row(
+                "SELECT count(*) FROM coach_messages WHERE mode='Ranked' AND peripheral='mouse'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(other, 0);
     }
 }

@@ -1,7 +1,16 @@
 //! Session and PKCE storage encrypted for the current Windows user using DPAPI.
 use crate::Res;
-use std::{fs, io::Write, path::PathBuf, sync::Mutex};
+use std::{
+    fs,
+    io::Write,
+    os::windows::ffi::OsStrExt,
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 use tauri::Manager;
+use windows_sys::Win32::Storage::FileSystem::{
+    MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+};
 use windows_sys::Win32::{Foundation::LocalFree, Security::Cryptography::*};
 static ACCESS: Mutex<()> = Mutex::new(());
 fn valid_key(key: &str) -> bool {
@@ -66,6 +75,30 @@ fn protect(input: &[u8], encrypt: bool) -> Res<Vec<u8>> {
         Ok(bytes)
     }
 }
+fn replace_private_file(from: &Path, to: &Path) -> Res<()> {
+    let source: Vec<u16> = from
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let destination: Vec<u16> = to
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let ok = unsafe {
+        MoveFileExW(
+            source.as_ptr(),
+            destination.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if ok == 0 {
+        Err("auth_storage".into())
+    } else {
+        Ok(())
+    }
+}
 #[tauri::command]
 pub fn auth_read(app: tauri::AppHandle, key: String) -> Res<Option<String>> {
     let _lock = ACCESS.lock().map_err(|_| "auth_storage")?;
@@ -93,7 +126,10 @@ pub fn auth_write(app: tauri::AppHandle, key: String, value: Option<String>) -> 
         f.write_all(&data)
             .and_then(|_| f.sync_all())
             .map_err(|_| "auth_storage")?;
-        fs::rename(&tmp, p).map_err(|_| "auth_storage")?;
+        if let Err(error) = replace_private_file(&tmp, &p) {
+            let _ = fs::remove_file(&tmp);
+            return Err(error);
+        }
     } else if p.exists() {
         fs::remove_file(p).map_err(|_| "auth_storage")?;
     }
@@ -166,6 +202,17 @@ mod tests {
             valid_oauth_url(&format!("{valid}&redirect_to=https%3A%2F%2Fexample.com")).is_err()
         );
         assert!(valid_oauth_url(&valid.replace("provider=google", "provider=unknown")).is_err());
+    }
+    #[test]
+    fn private_file_replaces_previous_value() {
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("session.dpapi");
+        let from = dir.path().join("session.tmp");
+        fs::write(&to, protect(b"old", true).unwrap()).unwrap();
+        fs::write(&from, protect(b"new", true).unwrap()).unwrap();
+        replace_private_file(&from, &to).unwrap();
+        assert!(!from.exists());
+        assert_eq!(protect(&fs::read(to).unwrap(), false).unwrap(), b"new");
     }
 }
 

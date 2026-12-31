@@ -166,9 +166,15 @@ pub struct Practice {
     elapsed_ms: i64,
     settings: String,
 }
+fn practice_mode(mode: &str) -> bool {
+    matches!(
+        mode,
+        "flick" | "tracking" | "reflex" | "precision" | "switch" | "moving"
+    )
+}
 #[tauri::command]
 pub fn save_practice(state: State<Shared>, data: Practice) -> Res<()> {
-    if !["flick", "tracking", "reflex"].contains(&data.mode.as_str())
+    if !practice_mode(&data.mode)
         || !peripheral(&data.peripheral)
         || data.hits < 0
         || data.hits > data.shots
@@ -207,8 +213,63 @@ mod tests {
         let v: i64 =
             db.0.query_row("PRAGMA user_version", [], |r| r.get(0))
                 .unwrap();
-        assert_eq!(v, 2);
+        assert_eq!(v, 3);
     }
+    #[test]
+    fn practice_modes_are_explicit() {
+        for mode in [
+            "flick",
+            "tracking",
+            "reflex",
+            "precision",
+            "switch",
+            "moving",
+        ] {
+            assert!(practice_mode(mode));
+        }
+        assert!(!practice_mode("unknown"));
+    }
+}
+
+#[tauri::command]
+pub fn chat_history(state: State<Shared>, mode: String, peripheral: String) -> Res<Vec<Value>> {
+    if mode.len() > 80 || mode.is_empty() || !self::peripheral(&peripheral) {
+        return Err("settings".into());
+    }
+    let a = state.lock().unwrap();
+    let mut q = a.db.0.prepare("SELECT id,created,question,answer FROM coach_messages WHERE mode=? AND peripheral=? ORDER BY id DESC LIMIT 30").map_err(db_err)?;
+    let mut rows: Vec<Value> = q.query_map(params![mode, peripheral], |r| Ok(json!({"id":r.get::<_,i64>(0)?,"date":r.get::<_,i64>(1)?,"q":r.get::<_,String>(2)?,"a":r.get::<_,String>(3)?}))).map_err(db_err)?.collect::<Result<_,_>>().map_err(db_err)?;
+    rows.reverse();
+    Ok(rows)
+}
+
+#[tauri::command]
+pub fn save_chat(
+    state: State<Shared>,
+    mode: String,
+    peripheral: String,
+    question: String,
+    answer: String,
+) -> Res<()> {
+    if mode.len() > 80
+        || mode.is_empty()
+        || !self::peripheral(&peripheral)
+        || question.trim().is_empty()
+        || question.chars().count() > 500
+        || answer.trim().is_empty()
+        || answer.chars().count() > 4000
+    {
+        return Err("settings".into());
+    }
+    let mut a = state.lock().unwrap();
+    a.db.0
+        .execute(
+            "INSERT INTO coach_messages(created,mode,peripheral,question,answer) VALUES(?,?,?,?,?)",
+            params![now(), mode, peripheral, question, answer],
+        )
+        .map_err(db_err)?;
+    a.note("coach_message");
+    Ok(())
 }
 
 #[tauri::command]

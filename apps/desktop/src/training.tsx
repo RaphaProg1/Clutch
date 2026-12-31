@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { invoke } from "@tauri-apps/api/core";
 import type { Translate } from "./data";
+import { adaptRadius, nextSwitchSide, targetRadius, type Drill } from "./training-logic";
 type Result = {
   id: number;
   date: number;
@@ -25,10 +26,11 @@ function reactionMean(settings: string): number | null {
 export function Training({ t }: { t: Translate }) {
   const host = useRef<HTMLDivElement>(null);
   const [active, start] = useState(false),
-    [mode, setMode] = useState("flick"),
+    [mode, setMode] = useState<Drill>("flick"),
     [peripheral, setInput] = useState("mouse"),
     [sensitivity, sens] = useState(1),
     [deadzone, dead] = useState(0.15),
+    [duration, setDuration] = useState(30),
     [seconds, remaining] = useState(30),
     [hits, hit] = useState(0),
     [shots, shot] = useState(0),
@@ -40,6 +42,9 @@ export function Training({ t }: { t: Translate }) {
   useEffect(() => {
     refresh().catch((e) => err(String(e)));
   }, []);
+  const comparable = records.find((r) => r.mode === mode && r.peripheral === peripheral && r.shots > 0);
+  const previousAccuracy = comparable ? Math.round(100 * comparable.hits / comparable.shots) : null;
+  const challengeAccuracy = previousAccuracy === null ? null : Math.min(100, previousAccuracy + 5);
   useEffect(() => {
     if (!active || !host.current) return;
     const box = host.current;
@@ -95,15 +100,21 @@ export function Training({ t }: { t: Translate }) {
       visibleAt = 0,
       reactionTotal = 0,
       reactionCount = 0,
-      trackingMs = 0;
+      trackingMs = 0,
+      radius = targetRadius(mode),
+      recentHits = 0,
+      recentAttempts = 0,
+      switchSide = 1;
     const started = last;
     const keys = new Set<string>();
     const relocate = () => {
+      if (mode === "switch") switchSide = nextSwitchSide(switchSide);
       target.position.set(
-        (Math.random() - 0.5) * 12,
+        mode === "switch" ? switchSide * (3 + Math.random() * 2) : (Math.random() - 0.5) * 12,
         1 + Math.random() * 4,
         -4 - Math.random() * 6,
       );
+      target.scale.setScalar(radius / 0.4);
       target.visible = mode !== "reflex";
       visibleAt = 0;
       nextVisible = elapsed + 500 + Math.random() * 1500;
@@ -114,14 +125,23 @@ export function Training({ t }: { t: Translate }) {
     const fire = () => {
       if (finished || mode === "tracking") return;
       total++;
+      recentAttempts++;
       ray.setFromCamera(center, camera);
-      if (target.visible && ray.intersectObject(target).length) {
+      const landed = !!(target.visible && ray.intersectObject(target).length);
+      if (landed) {
         count++;
+        recentHits++;
         if (mode === "reflex" && visibleAt > 0) {
           reactionTotal += performance.now() - visibleAt;
           reactionCount++;
         }
         relocate();
+      }
+      if (recentAttempts >= 10) {
+        radius = adaptRadius(radius, recentHits, recentAttempts);
+        target.scale.setScalar(radius / 0.4);
+        recentHits = 0;
+        recentAttempts = 0;
       }
       hit(count);
       shot(total);
@@ -177,6 +197,9 @@ export function Training({ t }: { t: Translate }) {
             settings: JSON.stringify({
               sensitivity,
               deadzone,
+              duration_seconds: duration,
+              target_radius_end: radius,
+              metric: mode === "tracking" ? "center_on_target_samples_50ms" : "hits_per_shot",
               ...(mode === "reflex" && reactionCount > 0
                 ? { reaction_mean_ms: Math.round(reactionTotal / reactionCount), reaction_count: reactionCount }
                 : {}),
@@ -192,7 +215,7 @@ export function Training({ t }: { t: Translate }) {
       const dt = Math.min((now - last) / 1000, 0.1);
       last = now;
       elapsed = now - started;
-      remaining(Math.max(0, 30 - Math.floor(elapsed / 1000)));
+      remaining(Math.max(0, duration - Math.floor(elapsed / 1000)));
       const pad =
         peripheral === "controller"
           ? Array.from(navigator.getGamepads()).find((p) => p?.connected)
@@ -227,18 +250,30 @@ export function Training({ t }: { t: Translate }) {
       camera.position.x = THREE.MathUtils.clamp(camera.position.x, -10, 10);
       camera.position.z = THREE.MathUtils.clamp(camera.position.z, 0, 10);
       camera.position.y = 1.6;
-      if (mode === "tracking") {
+      if (mode === "tracking" || mode === "moving") {
         target.position.set(
           Math.sin(elapsed / 900) * 5,
           2.5 + Math.sin(elapsed / 1400),
           -7,
         );
+      }
+      if (mode === "tracking") {
         trackingMs += dt * 1000;
         while (trackingMs >= 50) {
           trackingMs -= 50;
           ray.setFromCamera(center, camera);
           total++;
-          if (ray.intersectObject(target).length) count++;
+          recentAttempts++;
+          if (ray.intersectObject(target).length) {
+            count++;
+            recentHits++;
+          }
+          if (recentAttempts >= 100) {
+            radius = adaptRadius(radius, recentHits, recentAttempts);
+            target.scale.setScalar(radius / 0.4);
+            recentHits = 0;
+            recentAttempts = 0;
+          }
         }
         hit(count);
         shot(total);
@@ -248,7 +283,7 @@ export function Training({ t }: { t: Translate }) {
         visibleAt = performance.now();
       }
       renderer.render(scene, camera);
-      if (elapsed >= 30000) {
+      if (elapsed >= duration * 1000) {
         void finish();
         return;
       }
@@ -280,17 +315,26 @@ export function Training({ t }: { t: Translate }) {
       <h2>{t("Treinamento 3D", "3D training")}</h2>
       <p>
         {t(
-          "30 segundos. Clique na arena para capturar o mouse. WASD move, mouse mira e clique dispara. Controle usa os dois analógicos e RT. Esc cancela sem salvar. A sensibilidade é uma escala local, ainda sem equivalência validada ao Fortnite.",
-          "30 seconds. Click the arena to capture mouse. WASD moves, mouse aims and click shoots. Controller uses both sticks and RT. Esc cancels without saving. Sensitivity is a local scale, without validated Fortnite equivalence.",
+          "Clique na arena para capturar o mouse. WASD move, mouse mira e clique dispara. Controle usa os dois analógicos e RT. Esc cancela sem salvar. A sensibilidade é uma escala local, ainda sem equivalência validada ao Fortnite.",
+          "Click the arena to capture mouse. WASD moves, mouse aims and click shoots. Controller uses both sticks and RT. Esc cancels without saving. Sensitivity is a local scale, without validated Fortnite equivalence.",
         )}
       </p>
       <fieldset disabled={active}>
         <label>
           {t("Exercício", "Exercise")}
-          <select value={mode} onChange={(e) => setMode(e.target.value)}>
+          <select value={mode} onChange={(e) => setMode(e.target.value as Drill)}>
             <option value="flick">Flick</option>
             <option value="tracking">Tracking</option>
             <option value="reflex">{t("Reação", "Reaction")}</option>
+            <option value="precision">{t("Precisão", "Precision")}</option>
+            <option value="switch">{t("Troca de alvos", "Target switching")}</option>
+            <option value="moving">{t("Alvo móvel", "Moving target")}</option>
+          </select>
+        </label>
+        <label>
+          {t("Duração", "Duration")}
+          <select value={duration} onChange={(e) => setDuration(Number(e.target.value))}>
+            <option value={30}>30 s</option><option value={60}>60 s</option><option value={120}>120 s</option>
           </select>
         </label>
         <label>
@@ -325,6 +369,10 @@ export function Training({ t }: { t: Translate }) {
           {deadzone}
         </label>
       </fieldset>
+      {challengeAccuracy !== null && <p role="status">{t(
+        `Seu último resultado neste exercício foi ${previousAccuracy}%. Desafio pessoal: atingir ${challengeAccuracy}% em uma sessão completa.`,
+        `Your last result in this exercise was ${previousAccuracy}%. Personal challenge: reach ${challengeAccuracy}% in a complete session.`,
+      )}</p>}
       <button
         className="primary"
         onClick={() => {
@@ -333,7 +381,7 @@ export function Training({ t }: { t: Translate }) {
           } else {
             hit(0);
             shot(0);
-            remaining(30);
+            remaining(duration);
             start(true);
           }
         }}
@@ -345,7 +393,7 @@ export function Training({ t }: { t: Translate }) {
           <p>
             {seconds}s · {hits}/{shots} ·{" "}
             {shots ? Math.round((hits / shots) * 100) : 0}%
-            {mode === "tracking" && ` · ${t("amostras de 50 ms", "50 ms samples")}`}
+            {mode === "tracking" && ` · ${t("amostras de 50 ms no alvo", "50 ms samples on target")}`}
           </p>
           <div
             ref={host}
@@ -377,6 +425,7 @@ export function Training({ t }: { t: Translate }) {
           )}
         </p>
       )}
+      {records.length > 0 && <p>{t("Tracking mede tempo com a mira sobre o alvo; os outros modos medem acertos por disparo. Compare apenas exercícios iguais.", "Tracking measures time with the crosshair on target; other modes measure hits per shot. Compare the same exercises only.")}</p>}
       {records.map((r) => (
         <p key={r.id}>
           {new Date(r.date).toLocaleString()} · {r.mode} · {r.peripheral} ·{" "}

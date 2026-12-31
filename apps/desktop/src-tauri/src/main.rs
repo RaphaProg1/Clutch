@@ -18,7 +18,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     thread,
-    time::{Duration, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 use store::{db_err, Db};
 use tauri::{Manager, State};
@@ -553,8 +553,29 @@ async fn install_media(state: State<'_, Shared>) -> Res<()> {
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
-                .status();
-            if result.is_ok_and(|s| s.success()) {
+                .spawn()
+                .and_then(|mut child| {
+                    let job = windows::guard(&mut child).inspect_err(|_| {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                    })?;
+                    let started = Instant::now();
+                    let status = loop {
+                        if windows::game().running || started.elapsed() >= Duration::from_secs(180)
+                        {
+                            let _ = child.kill();
+                            let _ = child.wait();
+                            break false;
+                        }
+                        if let Some(status) = child.try_wait()? {
+                            break status.success();
+                        }
+                        thread::sleep(Duration::from_millis(250));
+                    };
+                    drop(job);
+                    Ok(status)
+                });
+            if result.is_ok_and(|ok| ok) {
                 Tools::find()
             } else {
                 None
@@ -647,6 +668,8 @@ fn main() {
             forget_match,
             save_practice,
             practice_history,
+            chat_history,
+            save_chat,
             export_cloud_json,
             export_clip,
             backup,
