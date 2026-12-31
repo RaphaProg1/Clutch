@@ -8,6 +8,7 @@ import discordSymbol from "./assets/discord-symbol.svg";
 
 const Community = lazy(() => import("./community").then((module) => ({ default: module.Community })));
 const CloudBackup = lazy(() => import("./cloud-backup").then((module) => ({ default: module.CloudBackup })));
+const Friends = lazy(() => import("./friends").then((module) => ({ default: module.Friends })));
 type MailKind = "signup" | "recovery" | "email_change";
 function savedMailKind(): MailKind {
   const value = localStorage.getItem("clutch-mail-kind");
@@ -230,7 +231,7 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
       {user ? (
         <>
           {localStorage.getItem("clutch-recovery") === "1" && <p role="status">{label("Defina uma nova senha abaixo para concluir a recuperação.", "Set a new password below to finish recovery.")}</p>}
-          <p>{user.email}</p><Suspense fallback={<p>{label("Carregando dados da conta…", "Loading account data…")}</p>}><CloudBackup key={user.id} userId={user.id} t={t}/><Community key={`community-${user.id}`} userId={user.id} t={t}/></Suspense>
+          <p>{user.email}</p><Suspense fallback={<p>{label("Carregando dados da conta…", "Loading account data…")}</p>}><CloudBackup key={user.id} userId={user.id} t={t}/><Community key={`community-${user.id}`} userId={user.id} t={t}/><Friends key={`friends-${user.id}`} userId={user.id} t={t}/></Suspense>
           <form
             onSubmit={(e) => {
               e.preventDefault();
