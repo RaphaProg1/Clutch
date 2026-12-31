@@ -22,6 +22,7 @@ try{
  if(cmd==='auth_write'){storage[args.key]=args.value;return}
  if(cmd==='snapshot')return {game:{running:false,windows:[]},cpu:null,memory:null,disk:null,config:{folder:'test',height:720,fps:30,mbps:6,quota:50,cpu:false},checking:false,encoder:'libx264',active:null,paused:false,scanning:null,version:1,notice:null}
  if(cmd==='history')return []
+ if(cmd==='practice_history')return []
  if(cmd==='plugin:deep-link|get_current'){const callback=localStorage.getItem('clutch-ui-test-callback');return callback?[callback]:null}
  if(cmd==='open_auth'){window.__TEST_OPEN_AUTH.push(args.url);return}
  return null
@@ -70,6 +71,12 @@ try{
  await page.getByRole('button',{name:'Overview'}).waitFor()
  await page.reload()
  await page.getByRole('button',{name:'Overview'}).waitFor()
+ await page.getByRole('button',{name:'3D training'}).click()
+ await page.getByRole('heading',{name:'3D training'}).waitFor()
+ await page.getByLabel('Exercise').selectOption('movement')
+ await page.getByRole('button',{name:'Start',exact:true}).click()
+ await page.locator('canvas').waitFor()
+ await page.getByRole('button',{name:'Cancel',exact:true}).click()
  await page.getByRole('button',{name:'Account',exact:true}).click()
  await page.getByRole('heading',{name:'Guest mode'}).waitFor()
  await page.getByRole('button',{name:'Sign in or create account'}).click()
@@ -77,5 +84,5 @@ try{
  await page.evaluate(()=>{localStorage.removeItem('clutch-entry');localStorage.setItem('clutch-ui-test-callback','clutch://auth/callback?error=access_denied')})
  await page.reload()
  await page.getByRole('alert').getByText('Authorization was cancelled or denied by the provider.').waitFor()
- console.log('PASS onboarding UI: Google/Discord OAuth dispatch, signup, recovery, PT/EN notices, cooldown, email correction, rate-limit failure, guest persistence. Fixtures only.')
+ console.log('PASS UI fixture: onboarding/OAuth dispatch, email notices and cooldown, guest persistence, 3D movement WebGL canvas and cancellation. No real login or gameplay.')
 }finally{await browser?.close();server.kill()}
