@@ -57,7 +57,8 @@ def detect(video: Path, folder: Path, sample_hz: int = 4):
     interval = max(1, round(fps / sample_hz))
     events = []
     pending = {}
-    last_event = {}
+    active = set()
+    misses = {}
     frame_number = 0
     try:
         while True:
@@ -73,21 +74,27 @@ def detect(video: Path, folder: Path, sample_hz: int = 4):
             for kind, name, template, threshold in templates:
                 key = (kind, name)
                 score = float(cv2.minMaxLoc(cv2.matchTemplate(gray, template, cv2.TM_CCOEFF_NORMED))[1])
-                if score < threshold:
+                if not np.isfinite(score) or score < threshold:
                     pending.pop(key, None)
+                    misses[key] = misses.get(key, 0) + 1
+                    if misses[key] >= 2:
+                        active.discard(key)
+                    continue
+                misses[key] = 0
+                if key in active:
                     continue
                 first, previous_score, count = pending.get(key, (ms, score, 0))
                 count += 1
-                if count >= 2 and ms - last_event.get(key, -10_000) >= 1500:
+                if count >= 2:
                     events.append({"ms": first, "kind": kind, "confidence": round(min(previous_score, score), 4), "template": name})
-                    last_event[key] = ms
+                    active.add(key)
                     pending.pop(key, None)
                 else:
                     pending[key] = (first, min(previous_score, score), count)
             frame_number += 1
     finally:
         capture.release()
-    return events
+    return sorted(events, key=lambda event: event["ms"])
 
 
 def crop_marker(video: Path, ms: int, rectangle: tuple[int, int, int, int], output: Path):
