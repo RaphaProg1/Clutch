@@ -1,4 +1,4 @@
-export type Drill = "flick" | "tracking" | "reflex" | "precision" | "switch" | "moving";
+export type Drill = "flick" | "tracking" | "reflex" | "precision" | "switch" | "moving" | "movement";
 
 export function targetRadius(drill: Drill): number {
   return drill === "precision" ? 0.24 : drill === "tracking" ? 0.5 : 0.4;

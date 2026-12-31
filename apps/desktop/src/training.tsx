@@ -23,6 +23,9 @@ function reactionMean(settings: string): number | null {
     return null;
   }
 }
+function waypoints(settings: string): number {
+  try { const n = JSON.parse(settings).waypoints; return Number.isInteger(n) && n >= 0 ? n : 0; } catch { return 0; }
+}
 export function Training({ t }: { t: Translate }) {
   const host = useRef<HTMLDivElement>(null);
   const [active, start] = useState(false),
@@ -42,8 +45,8 @@ export function Training({ t }: { t: Translate }) {
   useEffect(() => {
     refresh().catch((e) => err(String(e)));
   }, []);
-  const comparable = records.find((r) => r.mode === mode && r.peripheral === peripheral && r.shots > 0 && Math.abs(r.elapsed - duration * 1000) <= 5000);
-  const previousAccuracy = comparable ? Math.round(100 * comparable.hits / comparable.shots) : null;
+  const comparable = records.find((r) => r.mode === mode && r.peripheral === peripheral && (r.shots > 0 || mode === "movement") && Math.abs(r.elapsed - duration * 1000) <= 5000);
+  const previousAccuracy = comparable && mode !== "movement" ? Math.round(100 * comparable.hits / comparable.shots) : null;
   const challengeAccuracy = previousAccuracy === null ? null : Math.min(100, previousAccuracy + 5);
   useEffect(() => {
     if (!active || !host.current) return;
@@ -109,12 +112,20 @@ export function Training({ t }: { t: Translate }) {
     const keys = new Set<string>();
     const relocate = () => {
       if (mode === "switch") switchSide = nextSwitchSide(switchSide);
-      target.position.set(
-        mode === "switch" ? switchSide * (3 + Math.random() * 2) : (Math.random() - 0.5) * 12,
-        1 + Math.random() * 4,
-        -4 - Math.random() * 6,
-      );
-      target.scale.setScalar(radius / 0.4);
+      if (mode === "movement") {
+        for (let attempt = 0; attempt < 8; attempt++) {
+          target.position.set((Math.random() - 0.5) * 16, 0.7, 1 + Math.random() * 8);
+          if (Math.hypot(target.position.x - camera.position.x, target.position.z - camera.position.z) >= 2.5) break;
+        }
+        target.scale.setScalar(1.4);
+      } else {
+        target.position.set(
+          mode === "switch" ? switchSide * (3 + Math.random() * 2) : (Math.random() - 0.5) * 12,
+          1 + Math.random() * 4,
+          -4 - Math.random() * 6,
+        );
+        target.scale.setScalar(radius / 0.4);
+      }
       target.visible = mode !== "reflex";
       visibleAt = 0;
       nextVisible = elapsed + 500 + Math.random() * 1500;
@@ -123,7 +134,7 @@ export function Training({ t }: { t: Translate }) {
     const ray = new THREE.Raycaster(),
       center = new THREE.Vector2();
     const fire = () => {
-      if (finished || mode === "tracking") return;
+      if (finished || mode === "tracking" || mode === "movement") return;
       total++;
       recentAttempts++;
       ray.setFromCamera(center, camera);
@@ -191,7 +202,7 @@ export function Training({ t }: { t: Translate }) {
           data: {
             mode,
             peripheral,
-            hits: count,
+            hits: mode === "movement" ? 0 : count,
             shots: total,
             elapsed_ms: Math.round(elapsed),
             settings: JSON.stringify({
@@ -199,7 +210,8 @@ export function Training({ t }: { t: Translate }) {
               deadzone,
               duration_seconds: duration,
               target_radius_end: radius,
-              metric: mode === "tracking" ? "center_on_target_samples_50ms" : "hits_per_shot",
+              metric: mode === "tracking" ? "center_on_target_samples_50ms" : mode === "movement" ? "waypoints_reached" : "hits_per_shot",
+              ...(mode === "movement" ? { waypoints: count } : {}),
               ...(mode === "reflex" && reactionCount > 0
                 ? { reaction_mean_ms: Math.round(reactionTotal / reactionCount), reaction_count: reactionCount }
                 : {}),
@@ -250,6 +262,11 @@ export function Training({ t }: { t: Translate }) {
       camera.position.x = THREE.MathUtils.clamp(camera.position.x, -10, 10);
       camera.position.z = THREE.MathUtils.clamp(camera.position.z, 0, 10);
       camera.position.y = 1.6;
+      if (mode === "movement" && Math.hypot(camera.position.x - target.position.x, camera.position.z - target.position.z) < 1) {
+        count++;
+        hit(count);
+        relocate();
+      }
       if (mode === "tracking" || mode === "moving") {
         target.position.set(
           Math.sin(elapsed / 900) * 5,
@@ -329,6 +346,7 @@ export function Training({ t }: { t: Translate }) {
             <option value="precision">{t("Precisão", "Precision")}</option>
             <option value="switch">{t("Troca de alvos", "Target switching")}</option>
             <option value="moving">{t("Alvo móvel", "Moving target")}</option>
+            <option value="movement">{t("Deslocamento", "Movement")}</option>
           </select>
         </label>
         <label>
@@ -369,7 +387,8 @@ export function Training({ t }: { t: Translate }) {
           {deadzone}
         </label>
       </fieldset>
-      {challengeAccuracy !== null && <p role="status">{t(
+      {mode === "movement" && comparable && <p role="status">{t(`Último exercício: ${waypoints(comparable.settings)} pontos alcançados. Desafio pessoal: ${waypoints(comparable.settings) + 1}.`, `Last exercise: ${waypoints(comparable.settings)} waypoints reached. Personal challenge: ${waypoints(comparable.settings) + 1}.`)}</p>}
+      {mode !== "movement" && challengeAccuracy !== null && <p role="status">{t(
         `Seu último resultado neste exercício foi ${previousAccuracy}%. Desafio pessoal: atingir ${challengeAccuracy}% em uma sessão completa.`,
         `Your last result in this exercise was ${previousAccuracy}%. Personal challenge: reach ${challengeAccuracy}% in a complete session.`,
       )}</p>}
@@ -391,8 +410,7 @@ export function Training({ t }: { t: Translate }) {
       {active && (
         <>
           <p>
-            {seconds}s · {hits}/{shots} ·{" "}
-            {shots ? Math.round((hits / shots) * 100) : 0}%
+            {seconds}s · {mode === "movement" ? t(`${hits} pontos alcançados`, `${hits} waypoints reached`) : `${hits}/${shots} · ${shots ? Math.round((hits / shots) * 100) : 0}%`}
             {mode === "tracking" && ` · ${t("amostras de 50 ms no alvo", "50 ms samples on target")}`}
           </p>
           <div
@@ -425,12 +443,11 @@ export function Training({ t }: { t: Translate }) {
           )}
         </p>
       )}
-      {records.length > 0 && <p>{t("Tracking mede tempo com a mira sobre o alvo; os outros modos medem acertos por disparo. Compare apenas exercícios iguais.", "Tracking measures time with the crosshair on target; other modes measure hits per shot. Compare the same exercises only.")}</p>}
+      {records.length > 0 && <p>{t("Tracking mede tempo com a mira sobre o alvo; deslocamento conta pontos alcançados; os demais modos medem acertos por disparo. Compare apenas exercícios iguais.", "Tracking measures time with the crosshair on target; movement counts reached waypoints; other modes measure hits per shot. Compare the same exercises only.")}</p>}
       {records.map((r) => (
         <p key={r.id}>
           {new Date(r.date).toLocaleString()} · {r.mode} · {r.peripheral} ·{" "}
-          {r.hits}/{r.shots} ·{" "}
-          {r.shots ? Math.round((r.hits / r.shots) * 100) : 0}% ·{" "}
+          {r.mode === "movement" ? t(`${waypoints(r.settings)} pontos`, `${waypoints(r.settings)} waypoints`) : `${r.hits}/${r.shots} · ${r.shots ? Math.round((r.hits / r.shots) * 100) : 0}%`} ·{" "}
           {(r.elapsed / 1000).toFixed(1)}s
           {r.mode === "reflex" && reactionMean(r.settings) !== null &&
             ` · ${reactionMean(r.settings)} ms ${t("reação média", "mean reaction")}`}

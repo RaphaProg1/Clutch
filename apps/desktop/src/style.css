@@ -859,3 +859,9 @@ dialog[open] {
     transition: none !important;
   }
 }
+.progress-chart { margin-top: 22px; }
+.progress-row { display: grid; grid-template-columns: 100px minmax(80px, 1fr) 180px; align-items: center; gap: 12px; margin: 10px 0; font-size: 12px; }
+.progress-track { display: flex; height: 10px; background: #262930; overflow: hidden; border-radius: 2px; }
+.progress-positive { background: #f5f5f6; transition: width .25s; }
+.progress-negative { background: #ff343e; transition: width .25s; }
+@media (max-width: 680px) { .progress-row { grid-template-columns: 1fr; gap: 4px; } }

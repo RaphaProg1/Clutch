@@ -1,4 +1,5 @@
 import { CoachChat } from "./coach-chat";
+import { ProgressChart } from "./progress-chart";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { diagnose, type CoachData } from "./coach-engine";
@@ -74,6 +75,7 @@ export function Coach({ t }: { t: Translate }) {
         </select>
       )}
       {data && selected && <CoachChat key={selected} {...{data,mode,peripheral,t}} />}
+      {data && selected && <ProgressChart key={`progress-${selected}`} {...{data,mode,peripheral,t}} />}
       {result && (
         <>
           <p>
