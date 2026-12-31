@@ -1,4 +1,8 @@
-export type Drill = "flick" | "tracking" | "reflex" | "precision" | "switch" | "moving" | "movement";
+export type Drill = "flick" | "tracking" | "reflex" | "precision" | "switch" | "moving" | "movement" | "recoil";
+
+export function recoilStep(shot: number): [number, number] {
+  return [0.018, (shot % 2 === 0 ? 1 : -1) * 0.006];
+}
 
 export function targetRadius(drill: Drill): number {
   return drill === "precision" ? 0.24 : drill === "tracking" ? 0.5 : 0.4;

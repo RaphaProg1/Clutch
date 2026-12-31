@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { invoke } from "@tauri-apps/api/core";
 import type { Translate } from "./data";
-import { adaptRadius, nextSwitchSide, targetRadius, type Drill } from "./training-logic";
+import { adaptRadius, nextSwitchSide, recoilStep, targetRadius, type Drill } from "./training-logic";
 type Result = {
   id: number;
   date: number;
@@ -146,7 +146,12 @@ export function Training({ t }: { t: Translate }) {
           reactionTotal += performance.now() - visibleAt;
           reactionCount++;
         }
-        relocate();
+        if (mode !== "recoil") relocate();
+      }
+      if (mode === "recoil") {
+        const [pitch, yaw] = recoilStep(total);
+        camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x + pitch, -1.3, 1.3);
+        camera.rotation.y += yaw;
       }
       if (recentAttempts >= 10) {
         radius = adaptRadius(radius, recentHits, recentAttempts);
@@ -347,6 +352,7 @@ export function Training({ t }: { t: Translate }) {
             <option value="switch">{t("Troca de alvos", "Target switching")}</option>
             <option value="moving">{t("Alvo móvel", "Moving target")}</option>
             <option value="movement">{t("Deslocamento", "Movement")}</option>
+            <option value="recoil">{t("Recuo simulado", "Simulated recoil")}</option>
           </select>
         </label>
         <label>
@@ -387,6 +393,7 @@ export function Training({ t }: { t: Translate }) {
           {deadzone}
         </label>
       </fieldset>
+      {mode === "recoil" && <p>{t("O recuo é uma simulação própria do CLUTCH; não reproduz o padrão de nenhuma arma do Fortnite.", "Recoil is a CLUTCH simulation and does not reproduce any Fortnite weapon pattern.")}</p>}
       {mode === "movement" && comparable && <p role="status">{t(`Último exercício: ${waypoints(comparable.settings)} pontos alcançados. Desafio pessoal: ${waypoints(comparable.settings) + 1}.`, `Last exercise: ${waypoints(comparable.settings)} waypoints reached. Personal challenge: ${waypoints(comparable.settings) + 1}.`)}</p>}
       {mode !== "movement" && challengeAccuracy !== null && <p role="status">{t(
         `Seu último resultado neste exercício foi ${previousAccuracy}%. Desafio pessoal: atingir ${challengeAccuracy}% em uma sessão completa.`,

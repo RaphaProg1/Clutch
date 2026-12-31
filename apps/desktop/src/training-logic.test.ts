@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adaptRadius, nextSwitchSide, targetRadius } from "./training-logic";
+import { adaptRadius, nextSwitchSide, recoilStep, targetRadius } from "./training-logic";
 
 describe("3D training difficulty", () => {
   it("uses a smaller precision target", () => {
@@ -15,5 +15,9 @@ describe("3D training difficulty", () => {
   it("alternates target switching sides", () => {
     expect(nextSwitchSide(1)).toBe(-1);
     expect(nextSwitchSide(-1)).toBe(1);
+  });
+  it("uses a bounded alternating local recoil pattern", () => {
+    expect(recoilStep(1)).toEqual([0.018, -0.006]);
+    expect(recoilStep(2)).toEqual([0.018, 0.006]);
   });
 });

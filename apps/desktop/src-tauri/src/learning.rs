@@ -185,7 +185,7 @@ pub struct Practice {
 pub(crate) fn practice_mode(mode: &str) -> bool {
     matches!(
         mode,
-        "flick" | "tracking" | "reflex" | "precision" | "switch" | "moving" | "movement"
+        "flick" | "tracking" | "reflex" | "precision" | "switch" | "moving" | "movement" | "recoil"
     )
 }
 #[tauri::command]
@@ -258,6 +258,7 @@ mod tests {
             "switch",
             "moving",
             "movement",
+            "recoil",
         ] {
             assert!(practice_mode(mode));
         }
