@@ -39,6 +39,26 @@ class VisualEventsTest(unittest.TestCase):
                 subprocess.run([str(executable.resolve()), "--video", str(video), "--templates", str(root), "--output", str(output)], check=True, timeout=60)
                 self.assertEqual(json.loads(output.read_text(encoding="utf-8")), events)
 
+    def test_persistent_marker_and_reappearance(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            marker = np.random.default_rng(42).integers(20, 240, (32, 80), dtype=np.uint8)
+            self.assertTrue(cv2.imwrite(str(root / "marker.png"), marker))
+            (root / "manifest.json").write_text(json.dumps([{"kind": "elimination", "file": "marker.png"}]), encoding="utf-8")
+            video = root / "persistent.avi"
+            writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"MJPG"), 8, (640, 360))
+            self.assertTrue(writer.isOpened())
+            try:
+                for i in range(80):
+                    frame = np.full((360, 640, 3), 80, dtype=np.uint8)
+                    if (4 <= i < 44 and i not in (20, 21)) or 52 <= i < 76:
+                        frame[50:82, 100:180] = cv2.cvtColor(marker, cv2.COLOR_GRAY2BGR)
+                    writer.write(frame)
+            finally:
+                writer.release()
+            events = detect(video, root)
+            self.assertEqual([e["ms"] for e in events], [500, 6500])
+
     def test_rejects_unsafe_template_path(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
