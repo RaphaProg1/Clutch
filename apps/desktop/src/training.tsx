@@ -13,6 +13,7 @@ type Result = {
   elapsed: number;
   settings: string;
 };
+type Challenge = { id: number; mode: string; peripheral: string; category: string; drill: Drill; target: number; completed: number | null; completed_practice: number | null };
 function reactionMean(settings: string): number | null {
   try {
     const value = JSON.parse(settings).reaction_mean_ms;
@@ -39,8 +40,10 @@ export function Training({ t }: { t: Translate }) {
     [shots, shot] = useState(0),
     [error, err] = useState("");
   const [records, history] = useState<Result[]>([]);
+  const [challenges, setChallenges] = useState<Challenge[]>([]);
   async function refresh() {
     history(await invoke("practice_history"));
+    setChallenges(await invoke("challenge_history"));
   }
   useEffect(() => {
     refresh().catch((e) => err(String(e)));
@@ -399,6 +402,7 @@ export function Training({ t }: { t: Translate }) {
         `Seu último resultado neste exercício foi ${previousAccuracy}%. Desafio pessoal: atingir ${challengeAccuracy}% em uma sessão completa.`,
         `Your last result in this exercise was ${previousAccuracy}%. Personal challenge: reach ${challengeAccuracy}% in a complete session.`,
       )}</p>}
+      {challenges.length > 0 && <section><h3>{t("Desafios baseados nas partidas revisadas", "Challenges based on reviewed matches")}</h3>{challenges.slice(0,10).map((challenge) => <div className="row" key={challenge.id}><span>{challenge.mode} / {challenge.peripheral} · {challenge.drill} · {challenge.drill === "movement" ? t(`${challenge.target} pontos em pelo menos 30 s`, `${challenge.target} waypoints in at least 30 s`) : t(`${challenge.target}% de acerto em pelo menos 10 tentativas e 30 s`, `${challenge.target}% accuracy in at least 10 attempts and 30 s`)} · {challenge.completed ? t("concluído", "completed") : t("ativo", "active")}</span>{!challenge.completed && <button disabled={active} onClick={() => {setMode(challenge.drill);setInput(challenge.peripheral);setDuration(30);}}>{t("Preparar exercício", "Prepare drill")}</button>}</div>)}</section>}
       <button
         className="primary"
         onClick={() => {

@@ -22,4 +22,6 @@ datasets/*
 !datasets/README.md
 /local/
 /artifacts/
+/apps/desktop/src-tauri/resources/ai/
+/apps/desktop/src-tauri/resources/vision/
 *.partial

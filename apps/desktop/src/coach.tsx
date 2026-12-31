@@ -8,6 +8,7 @@ export function Coach({ t }: { t: Translate }) {
   const [data, setData] = useState<CoachData>();
   const [profile, setProfile] = useState("");
   const [error, setError] = useState("");
+  const [challengeMessage, setChallengeMessage] = useState("");
   useEffect(() => {
     invoke<CoachData>("journal")
       .then(setData)
@@ -60,11 +61,12 @@ export function Coach({ t }: { t: Translate }) {
       <h2>{t("Treinador baseado em evidências", "Evidence-based coach")}</h2>
       <p>
         {t(
-          "Análise estatística local de anotações revisadas. Não é um modelo conversacional nem reconhecimento automático.",
-          "Local statistical analysis of reviewed annotations. Not a conversational model or automatic recognition.",
+          "Análise estatística local de anotações revisadas. O chat e os eventos visuais aparecem separadamente abaixo.",
+          "Local statistical analysis of reviewed annotations. Chat and visual events appear separately below.",
         )}
       </p>
       {error && <p role="alert">{error}</p>}
+      {challengeMessage && <p role="status">{challengeMessage}</p>}
       {profiles.length > 0 && (
         <select value={selected} onChange={(e) => setProfile(e.target.value)}>
           {profiles.map((p) => (
@@ -116,6 +118,7 @@ export function Coach({ t }: { t: Translate }) {
                       "Review related clips.",
                     )}
               </p>
+              {(c.category === "aim" || c.category === "movement") && <button onClick={() => { void invoke<number>("create_challenge",{mode,peripheral,category:c.category}).then(() => setChallengeMessage(t("Desafio criado no Centro de Treinamento.","Challenge created in Training Center."))).catch(() => setChallengeMessage(t("Não foi possível criar o desafio com esta evidência.","Could not create a challenge from this evidence."))); }}>{t("Criar desafio de treino", "Create training challenge")}</button>}
               <ul>
                 {c.evidence.map((e) => (
                   <li key={`${e.match_id}-${e.ms}`}>

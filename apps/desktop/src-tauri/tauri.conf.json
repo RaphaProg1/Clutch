@@ -31,7 +31,9 @@
   "bundle": {
     "active": true,
     "resources": [
-      "NOTICES.txt"
+      "NOTICES.txt",
+      "resources/ai/**/*",
+      "resources/vision/clutch-vision-events.exe"
     ],
     "targets": [
       "nsis"

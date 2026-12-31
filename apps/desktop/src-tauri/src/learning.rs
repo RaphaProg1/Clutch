@@ -202,6 +202,16 @@ pub fn save_practice(state: State<Shared>, data: Practice) -> Res<()> {
     }
     let mut a = state.lock().unwrap();
     a.db.0.execute("INSERT INTO practice(created,mode,peripheral,hits,shots,elapsed_ms,settings) VALUES(?,?,?,?,?,?,?)",params![now(),data.mode,data.peripheral,data.hits,data.shots,data.elapsed_ms,data.settings]).map_err(db_err)?;
+    crate::challenges::complete_for_practice(
+        &a.db.0,
+        a.db.0.last_insert_rowid(),
+        &data.mode,
+        &data.peripheral,
+        data.hits,
+        data.shots,
+        data.elapsed_ms,
+        &data.settings,
+    )?;
     a.note("practice");
     Ok(())
 }
@@ -246,7 +256,7 @@ mod tests {
         let v: i64 =
             db.0.query_row("PRAGMA user_version", [], |r| r.get(0))
                 .unwrap();
-        assert_eq!(v, 4);
+        assert_eq!(v, 5);
     }
     #[test]
     fn practice_modes_are_explicit() {

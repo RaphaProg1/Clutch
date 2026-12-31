@@ -21,7 +21,7 @@ impl Db {
                     .map_err(db_err)?;
                 tx.commit().map_err(db_err)?
             }
-            1..=4 => (),
+            1..=5 => (),
             _ => return Err("database".into()),
         }
         if version < 2 {
@@ -39,6 +39,12 @@ impl Db {
         if version < 4 {
             let tx = db.unchecked_transaction().map_err(db_err)?;
             tx.execute_batch(include_str!("../migrations/004.sql"))
+                .map_err(db_err)?;
+            tx.commit().map_err(db_err)?;
+        }
+        if version < 5 {
+            let tx = db.unchecked_transaction().map_err(db_err)?;
+            tx.execute_batch(include_str!("../migrations/005.sql"))
                 .map_err(db_err)?;
             tx.commit().map_err(db_err)?;
         }
@@ -191,7 +197,7 @@ mod tests {
         let version: i64 =
             db.0.query_row("PRAGMA user_version", [], |r| r.get(0))
                 .unwrap();
-        assert_eq!(version, 4);
+        assert_eq!(version, 5);
         let practice_count: i64 =
             db.0.query_row("SELECT count(*) FROM practice", [], |r| r.get(0))
                 .unwrap();

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import {
   Check,
@@ -382,6 +382,9 @@ export function Player({
   update: (c: Clip) => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const [visualKind, setVisualKind] = useState("elimination");
+  const [templates, setTemplates] = useState<{kind: string; file: string}[]>([]);
+  useEffect(() => { void invoke<{kind:string;file:string}[]>("ai_visual_templates").then(setTemplates).catch(() => undefined); }, []);
   return (
     <section className="panel options">
       <div className="row">
@@ -423,7 +426,7 @@ export function Player({
             {clock(e.ms)}.{String(e.ms % 1000).padStart(3, "0")}
           </button>
           <span>
-            {labels(t)[e.kind]} · {t("Confiança", "Confidence")}{" "}
+            {(labels(t)[e.kind] ?? e.kind)} · {t("Confiança", "Confidence")}{" "}
             {Math.round(e.confidence * 100)}%
           </span>
           {[1, -1].map((x) => (
@@ -454,6 +457,8 @@ export function Player({
           ))}
         </div>
       ))}
+      <div className="row"><label>{t("Evento do marcador", "Marker event")} <select value={visualKind} onChange={(e) => setVisualKind(e.target.value)}>{["elimination","death","victory","storm","inventory","shield","health"].map((kind) => <option key={kind} value={kind}>{labels(t)[kind] ?? kind}</option>)}</select></label><button onClick={() => run(async () => { const added=await invoke<boolean>("ai_visual_add_template",{kind:visualKind}); if (added) { setTemplates(await invoke("ai_visual_templates")); notify(t("Marcador visual adicionado.","Visual marker added.")); } })}>{t("Adicionar recorte PNG", "Add PNG crop")}</button><button disabled={!templates.length} onClick={() => run(async () => { const count=await invoke<number>("ai_visual_scan",{id:row.id}); update({...(await invoke<Omit<Clip,"id">>("video",{id:row.id})),id:row.id}); notify(t(`${count} eventos visuais detectados para revisão.`,`${count} visual events detected for review.`)); })}>{t("Analisar marcadores", "Scan markers")}</button></div>
+      <p>{t(`Marcadores locais: ${templates.length}. Use um recorte do HUD PNG na escala de análise 640×360. Detecções exigem duas amostras consecutivas e devem ser confirmadas; elas não medem habilidade.`, `Local markers: ${templates.length}. Use a PNG HUD crop at the 640×360 analysis scale. Detections require two consecutive samples and must be confirmed; they do not measure skill.`)}</p>
       <button
         onClick={() =>
           run(async () => {

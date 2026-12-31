@@ -80,6 +80,13 @@ export function encoder(name: string | null) {
 }
 export function labels(t: Translate): Record<string, string> {
   return {
+    elimination: t("Eliminação visual", "Visual elimination"),
+    death: t("Morte visual", "Visual death"),
+    victory: t("Vitória visual", "Visual victory"),
+    storm: t("Tempestade visual", "Visual storm"),
+    inventory: t("Inventário visual", "Visual inventory"),
+    shield: t("Escudo visual", "Visual shield"),
+    health: t("Vida visual", "Visual health"),
     auth_ok: t("Sessão autenticada.", "Session authenticated."),
     auth_callback: t(
       "Link inválido, expirado ou sem solicitação ativa neste dispositivo. Inicie o login novamente.",

@@ -4,6 +4,7 @@ import { diagnose, type CoachData } from "./coach-engine";
 import { clock, type Translate } from "./data";
 
 type Message = { id: number; date: number; q: string; a: string };
+type ModelStatus = { ready: boolean; downloading: boolean; downloaded: number; total: number; cpu: boolean; vulkan: boolean; model: string };
 const aliases: Record<string, RegExp> = {
   aim: /mira|aim|tracking|flick/i,
   position: /posi|cover|cobertura/i,
@@ -19,7 +20,17 @@ export function CoachChat({ data, mode, peripheral, t }: { data: CoachData; mode
   const [history, setHistory] = useState<Message[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [model, setModel] = useState<ModelStatus>();
+  const [backend, setBackend] = useState<"cpu" | "vulkan">("cpu");
+  const [installing, setInstalling] = useState(false);
   const result = diagnose(data, mode, peripheral);
+  useEffect(() => {
+    let active = true;
+    const refresh = () => { void invoke<ModelStatus>("ai_model_status").then((status) => { if (active) { setModel(status); if (status.vulkan) setBackend((previous) => previous === "cpu" && !status.cpu ? "vulkan" : previous); } }).catch(() => undefined); };
+    refresh();
+    const timer = window.setInterval(refresh, 1200);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
   useEffect(() => {
     let active = true;
     invoke<Message[]>("chat_history", { mode, peripheral })
@@ -52,18 +63,26 @@ export function CoachChat({ data, mode, peripheral, t }: { data: CoachData; mode
   async function ask() {
     const q = question.trim();
     if (!q || busy) return;
-    const a = answer(q);
     setBusy(true);
     setError("");
     try {
-      await invoke("save_chat", { mode, peripheral, question: q, answer: a });
+      if (model?.ready) {
+        await invoke("ai_respond", { mode, peripheral, question: q, backend, english: t("pt", "en") === "en" });
+      } else {
+        const a = answer(q);
+        await invoke("save_chat", { mode, peripheral, question: q, answer: a });
+      }
       setHistory(await invoke<Message[]>("chat_history", { mode, peripheral }));
       setQuestion("");
-    } catch {
-      setError(t("Não foi possível salvar a resposta localmente.", "Could not save the answer locally."));
+    } catch (cause) {
+      const code = String(cause);
+      setError(code.includes("deferred") ? t("A inferência foi interrompida porque o Fortnite iniciou ou o tempo se esgotou.", "Inference stopped because Fortnite started or the time limit expired.") : code.includes("model_hash") ? t("O modelo local está ausente ou não passou na verificação de integridade.", "Local model is missing or failed integrity verification.") : t("A resposta local falhou. Tente CPU ou verifique o runtime.", "Local response failed. Try CPU or check the runtime."));
     } finally {
       setBusy(false);
     }
   }
-  return <article><h3>{t("Consulta ao treinador local", "Local coach query")}</h3><p>{t("Respostas por regras e evidências revisadas, sem modelo generativo. O histórico é salvo neste computador por modalidade e periférico.", "Answers from rules and reviewed evidence, without a generative model. History is saved on this computer by mode and input device.")}</p>{history.map((item) => <div key={item.id}><strong>{item.q}</strong><p>{item.a}</p></div>)}{history.length > 0 && <button disabled={busy} onClick={() => { if (!window.confirm(t("Apagar esta conversa local?", "Delete this local conversation?"))) return; setBusy(true); void invoke("clear_chat", { mode, peripheral }).then(() => setHistory([])).catch(() => setError(t("Não foi possível apagar a conversa.", "Could not delete the conversation."))).finally(() => setBusy(false)); }}>{t("Apagar conversa", "Delete conversation")}</button>}{error && <p role="alert">{error}</p>}<form onSubmit={(event) => { event.preventDefault(); void ask(); }}><input value={question} maxLength={500} onChange={(event) => setQuestion(event.target.value)} placeholder={t("Como melhorar minha mira?", "How can I improve my aim?")} aria-label={t("Pergunta ao treinador", "Question for coach")} /><button type="submit" disabled={busy}>{busy ? t("Salvando…", "Saving…") : t("Perguntar", "Ask")}</button></form></article>;
+  return <article><h3>{t("Treinador local", "Local coach")}</h3><p>{model?.ready ? t("Qwen3 local. Respostas sobre seu desempenho usam apenas observações revisadas; confirme as referências antes de agir.", "Local Qwen3. Performance answers use reviewed observations; check references before acting.") : t("Ative o modelo local para conversa livre. Sem ele, as respostas por regras continuam disponíveis.", "Enable the local model for open conversation. Rule-based answers remain available without it.")}</p>
+    {model && <section><strong>{model.model}</strong><p>{model.ready ? t("Modelo instalado", "Model installed") : model.downloading || installing ? t(`Baixando ${Math.round(100 * model.downloaded / model.total)}%`, `Downloading ${Math.round(100 * model.downloaded / model.total)}%`) : t("Download opcional: 1,28 GB", "Optional download: 1.28 GB")}</p>
+      {model.ready ? <><label>{t("Processamento", "Processing")} <select value={backend} onChange={(e) => setBackend(e.target.value as "cpu" | "vulkan")}><option value="cpu">CPU</option>{model.vulkan && <option value="vulkan">Vulkan GPU</option>}</select></label><button disabled={busy} onClick={() => { if (!window.confirm(t("Remover o modelo local?", "Remove the local model?"))) return; void invoke("ai_model_remove").then(() => setModel({ ...model, ready: false })).catch(() => setError(t("Não foi possível remover o modelo.", "Could not remove model."))); }}>{t("Remover modelo", "Remove model")}</button></> : model.downloading || installing ? <button onClick={() => void invoke("ai_model_cancel")}>{t("Cancelar download", "Cancel download")}</button> : <button onClick={() => { setInstalling(true); setError(""); void invoke("ai_model_install").then(() => setModel({ ...model, ready: true })).catch(() => setError(t("Download ou verificação falhou. Verifique a conexão e tente novamente.", "Download or verification failed. Check connection and retry."))).finally(() => setInstalling(false)); }}>{t("Baixar modelo verificado", "Download verified model")}</button>}</section>}
+    {history.map((item) => <div key={item.id}><strong>{item.q}</strong><p style={{whiteSpace:"pre-wrap"}}>{item.a}</p></div>)}{history.length > 0 && <button disabled={busy} onClick={() => { if (!window.confirm(t("Apagar esta conversa local?", "Delete this local conversation?"))) return; setBusy(true); void invoke("clear_chat", { mode, peripheral }).then(() => setHistory([])).catch(() => setError(t("Não foi possível apagar a conversa.", "Could not delete the conversation."))).finally(() => setBusy(false)); }}>{t("Apagar conversa", "Delete conversation")}</button>}{error && <p role="alert">{error}</p>}<form onSubmit={(event) => { event.preventDefault(); void ask(); }}><input value={question} maxLength={500} onChange={(event) => setQuestion(event.target.value)} placeholder={t("Como melhorar minha mira?", "How can I improve my aim?")} aria-label={t("Pergunta ao treinador", "Question for coach")} /><button type="submit" disabled={busy}>{busy ? t("Respondendo…", "Answering…") : t("Perguntar", "Ask")}</button></form></article>;
 }

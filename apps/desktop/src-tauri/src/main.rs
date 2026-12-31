@@ -1,11 +1,17 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod archive;
 mod auth_store;
+mod challenges;
 mod learning;
+mod local_ai;
 mod media;
+mod visual_events;
 use archive::*;
 use auth_store::*;
+use challenges::*;
 use learning::*;
+use local_ai::*;
+use visual_events::*;
 mod store;
 mod windows;
 use media::{Running, Tools};
@@ -677,6 +683,17 @@ fn main() {
             chat_history,
             save_chat,
             clear_chat,
+            ai_model_status,
+            ai_model_install,
+            ai_model_cancel,
+            ai_model_remove,
+            ai_respond,
+            ai_visual_templates,
+            ai_visual_add_template,
+            ai_visual_create_template,
+            ai_visual_scan,
+            create_challenge,
+            challenge_history,
             export_cloud_json,
             import_cloud_training,
             export_clip,
