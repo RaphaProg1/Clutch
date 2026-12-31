@@ -16,6 +16,47 @@ fn note_clip_bounds(ms: i64, start: i64, end: i64) -> Option<(i64, i64)> {
     let to = (ms + 5000).min(end);
     (to - from >= 500).then_some((from, to))
 }
+fn match_report(db: &Db, id: i64) -> Res<serde_json::Value> {
+    let (segment, date, start, end, mode, peripheral, reviewed): (i64, i64, i64, i64, String, String, bool) = db.0.query_row(
+        "SELECT m.segment,s.started,m.start_ms,m.end_ms,m.mode,m.peripheral,m.reviewed FROM matches m JOIN segments s ON s.id=m.segment WHERE m.id=?",
+        [id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?)),
+    ).map_err(db_err)?;
+    let mut q = db.0.prepare("SELECT ms,category,positive,severity,confidence,note FROM observations WHERE match_id=? ORDER BY ms").map_err(db_err)?;
+    let observations = q.query_map([id], |r| Ok(serde_json::json!({
+        "ms":r.get::<_,i64>(0)?,"category":r.get::<_,String>(1)?,"positive":r.get::<_,bool>(2)?,
+        "severity":r.get::<_,i32>(3)?,"confidence":r.get::<_,f64>(4)?,"note":r.get::<_,String>(5)?
+    }))).map_err(db_err)?.collect::<Result<Vec<_>,_>>().map_err(db_err)?;
+    Ok(
+        serde_json::json!({"schema":1,"source":"player_annotations","match":{"id":id,"recording_id":segment,"date":date,"start_ms":start,"end_ms":end,"mode":mode,"peripheral":peripheral,"reviewed":reviewed},"observations":observations}),
+    )
+}
+#[tauri::command]
+pub async fn export_match_report(state: State<'_, Shared>, id: i64) -> Res<bool> {
+    let report = {
+        let a = state.lock().unwrap();
+        match_report(&a.db, id)?
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(path) = rfd::FileDialog::new()
+            .set_file_name(format!("CLUTCH-match-{id}.json"))
+            .add_filter("JSON", &["json"])
+            .save_file()
+        else {
+            return Ok(false);
+        };
+        let path = path.with_extension("json");
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map_err(|_| "export")?;
+        serde_json::to_writer_pretty(&mut file, &report).map_err(|_| "export")?;
+        file.sync_all().map_err(|_| "export")?;
+        Ok(true)
+    })
+    .await
+    .map_err(|_| "export")?
+}
 
 #[derive(Deserialize)]
 struct CloudTraining {
@@ -283,5 +324,17 @@ mod tests {
         );
         assert_eq!(note_clip_bounds(30_000, 10_000, 30_000), None);
         assert_eq!(note_clip_bounds(100, 0, 300), None);
+    }
+    #[test]
+    fn exported_match_report_contains_evidence_but_no_video_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(&dir.path().join("report.sqlite")).unwrap();
+        db.0.execute("INSERT INTO segments(session,started,path,encoder,quality,status,duration,bytes) VALUES(1,1,?,'x','x','ready',30000,0)", [r"C:\private\CLUTCH-secret.mp4"]).unwrap();
+        db.0.execute("INSERT INTO matches(segment,start_ms,end_ms,mode,peripheral,reviewed) VALUES(1,0,30000,'BR Solo','mouse',1)", []).unwrap();
+        db.0.execute("INSERT INTO observations(match_id,ms,category,positive,severity,confidence,note) VALUES(1,1000,'aim',0,2,0.8,'Missed shot')", []).unwrap();
+        let report = match_report(&db, 1).unwrap();
+        assert_eq!(report["source"], "player_annotations");
+        assert_eq!(report["observations"][0]["ms"], 1000);
+        assert!(!report.to_string().contains("CLUTCH-secret.mp4"));
     }
 }

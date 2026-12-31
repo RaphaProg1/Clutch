@@ -66,7 +66,7 @@ export function Journal({
     [confidence, conf] = useState(0.8),
     [note, text] = useState("");
   const [busy, wait] = useState(false);
-  const [clipMessage, setClipMessage] = useState("");
+  const [operationMessage, setOperationMessage] = useState("");
   async function refresh() {
     set(await invoke("journal"));
   }
@@ -87,10 +87,22 @@ export function Journal({
   }
   async function exportClips(id: number) {
     wait(true);
-    setClipMessage("");
+    setOperationMessage("");
     try {
       const count = await invoke<number | null>("export_match_clips", { id });
-      if (count !== null) setClipMessage(t(`${count} clipes novos exportados. Arquivos existentes foram preservados.`, `${count} new clips exported. Existing files were preserved.`));
+      if (count !== null) setOperationMessage(t(`${count} clipes novos exportados. Arquivos existentes foram preservados.`, `${count} new clips exported. Existing files were preserved.`));
+      err("");
+    } catch (failure) {
+      err(String(failure));
+    } finally {
+      wait(false);
+    }
+  }
+  async function exportReport(id: number) {
+    wait(true);
+    setOperationMessage("");
+    try {
+      if (await invoke<boolean>("export_match_report", { id })) setOperationMessage(t("Relatório JSON exportado com anotações do jogador.", "JSON report exported with player annotations."));
       err("");
     } catch (failure) {
       err(String(failure));
@@ -335,7 +347,7 @@ export function Journal({
             : error}
         </p>
       )}
-      {clipMessage && <p role="status">{clipMessage}</p>}
+      {operationMessage && <p role="status">{operationMessage}</p>}
       {data.matches.map((m) => (
         <section key={m.id} className="detail">
           <hr />
@@ -352,6 +364,7 @@ export function Journal({
             >
               {t("Abrir vídeo", "Open video")}
             </button>
+            <button disabled={busy} onClick={() => void exportReport(m.id)}>{t("Exportar relatório", "Export report")}</button>
             {m.reviewed && data.observations.some((observation) => observation.match_id === m.id && observation.confidence > 0) && <button disabled={busy} onClick={() => void exportClips(m.id)}>{t("Exportar clipes das evidências", "Export evidence clips")}</button>}
           </div>
           {data.observations
