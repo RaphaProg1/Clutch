@@ -221,6 +221,7 @@ export function Journal({
         </fieldset>
       </form>
       <h2>{t("Evidências cronológicas", "Chronological evidence")}</h2>
+      <p>{t("Carregue uma evidência no formulário para corrigir avaliação, gravidade, confiança ou nota. Alterar o instante ou a categoria cria uma nova evidência.", "Load evidence into the form to correct assessment, severity, confidence or note. Changing the timestamp or category creates a new observation.")}</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -356,10 +357,11 @@ export function Journal({
           {data.observations
             .filter((o) => o.match_id === m.id)
             .map((o) => (
-              <p key={o.id}>
-                {clock(o.ms)} · {names[o.category]} · {o.positive ? "+" : "−"}
-                {o.severity} · {Math.round(o.confidence * 100)}% · {o.note}
-              </p>
+              <div key={o.id} className="row">
+                <p>{clock(o.ms)} · {names[o.category]} · {o.positive ? "+" : "−"}{o.severity} · {Math.round(o.confidence * 100)}% · {o.note}</p>
+                <button disabled={busy} onClick={() => { select(o.match_id); time(o.ms / 1000); cat(o.category); pos(o.positive); sev(o.severity); conf(o.confidence); text(o.note); }}>{t("Carregar valores", "Load values")}</button>
+                <button disabled={busy} aria-label={t("Excluir evidência", "Delete evidence")} onClick={() => { if (window.confirm(t("Excluir esta evidência?", "Delete this evidence?"))) void act("delete_observation", { id: o.id }); }}>{t("Excluir", "Delete")}</button>
+              </div>
             ))}
           <label>
             <input

@@ -105,6 +105,22 @@ pub fn annotate(state: State<Shared>, data: Observation) -> Res<()> {
     a.note("annotation");
     Ok(())
 }
+#[tauri::command]
+pub fn delete_observation(state: State<Shared>, id: i64) -> Res<()> {
+    if id <= 0 {
+        return Err("settings".into());
+    }
+    let mut a = state.lock().unwrap();
+    let removed =
+        a.db.0
+            .execute("DELETE FROM observations WHERE id=?", [id])
+            .map_err(db_err)?;
+    if removed == 0 {
+        return Err("missing".into());
+    }
+    a.note("annotation_deleted");
+    Ok(())
+}
 pub fn weight(age_ms: i64) -> f64 {
     2_f64.powf(-(age_ms.max(0) as f64) / (30. * 86400000.))
 }

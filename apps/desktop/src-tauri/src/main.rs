@@ -667,6 +667,7 @@ fn main() {
             loadout_history,
             save_match,
             annotate,
+            delete_observation,
             journal,
             forget_match,
             save_practice,
