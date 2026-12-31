@@ -42,7 +42,7 @@ export function Training({ t }: { t: Translate }) {
   useEffect(() => {
     refresh().catch((e) => err(String(e)));
   }, []);
-  const comparable = records.find((r) => r.mode === mode && r.peripheral === peripheral && r.shots > 0);
+  const comparable = records.find((r) => r.mode === mode && r.peripheral === peripheral && r.shots > 0 && Math.abs(r.elapsed - duration * 1000) <= 5000);
   const previousAccuracy = comparable ? Math.round(100 * comparable.hits / comparable.shots) : null;
   const challengeAccuracy = previousAccuracy === null ? null : Math.min(100, previousAccuracy + 5);
   useEffect(() => {

@@ -198,6 +198,9 @@ impl App {
     }
 }
 fn worker(state: Shared) {
+    while windows::game().running {
+        thread::sleep(Duration::from_secs(1));
+    }
     let tools = Tools::find();
     {
         let mut a = state.lock().unwrap();
@@ -670,7 +673,9 @@ fn main() {
             practice_history,
             chat_history,
             save_chat,
+            clear_chat,
             export_cloud_json,
+            import_cloud_training,
             export_clip,
             backup,
             install_media

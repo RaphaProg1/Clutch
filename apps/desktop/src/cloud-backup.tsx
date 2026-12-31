@@ -24,8 +24,13 @@ export function CloudBackup({userId,t}:{userId:string,t:Translate}){
  if(error){if(error.code==='40001'){rev(null);msg(t('Outro dispositivo alterou o backup. Consulte novamente antes de substituir.','Another device changed this backup. Read it again before replacing.'));return}throw error}
  await read()
  })}>{t('Enviar backup','Upload backup')}</button>
- <button disabled={busy||!preview} onClick={()=>void perform(async()=>{if(await invoke('export_cloud_json',{json:preview}))msg(t('Backup exportado como JSON.','Backup exported as JSON.'))})}>{t('Baixar JSON','Download JSON')}</button></div>
+ <button disabled={busy||!preview} onClick={()=>void perform(async()=>{if(await invoke('export_cloud_json',{json:preview}))msg(t('Backup exportado como JSON.','Backup exported as JSON.'))})}>{t('Baixar JSON','Download JSON')}</button>
+ <button disabled={busy||!preview} onClick={()=>void perform(async()=>{
+  if(!window.confirm(t('Mesclar exercícios e configurações do backup com os dados locais? Nenhum registro existente será apagado.','Merge practice and settings from the backup with local data? Existing records will not be deleted.')))return
+  const added=await invoke<{practice:number;loadouts:number}>('import_cloud_training',{json:preview})
+  msg(t(`Importados: ${added.practice} exercícios e ${added.loadouts} configurações.`,`Imported: ${added.practice} practice records and ${added.loadouts} settings.`))
+ })}>{t('Restaurar treino e configurações','Restore practice and settings')}</button></div>
  {busy&&<p role="status">{t('Processando…','Processing…')}</p>}{message&&<p role="status">{message}</p>}
- <p>{t('Restauração e mesclagem automática entre dispositivos ainda indisponíveis.','Restore and automatic merging across devices are not available yet.')}</p>
+ <p>{t('A restauração é manual e não importa partidas sem vídeos correspondentes. A sincronização automática entre dispositivos ainda está indisponível.','Restore is manual and does not import matches without matching videos. Automatic synchronization across devices is still unavailable.')}</p>
  </section>
 }

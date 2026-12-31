@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Translate } from "./data";
+import { comparePractice, type PracticeResult } from "./loadout-compare";
 type Setup = {
   horizontal: number;
   vertical: number;
@@ -29,9 +30,15 @@ export function Loadout({ t }: { t: Translate }) {
     [saved, history] = useState<
       { id: number; date: number; peripheral: string; value: string }[]
     >([]),
+    [practice, setPractice] = useState<PracticeResult[]>([]),
     [error, err] = useState("");
   async function refresh() {
-    history(await invoke("loadout_history"));
+    const [loadouts, results] = await Promise.all([
+      invoke<{ id: number; date: number; peripheral: string; value: string }[]>("loadout_history"),
+      invoke<PracticeResult[]>("practice_history"),
+    ]);
+    history(loadouts);
+    setPractice(results);
   }
   useEffect(() => {
     refresh().catch((e) => err(String(e)));
@@ -112,7 +119,10 @@ export function Loadout({ t }: { t: Translate }) {
       </form>
       {error && <p role="alert">{error}</p>}
       <h2>{t("Histórico", "History")}</h2>
-      {saved.map((s) => (
+      {saved.map((s) => {
+        const next = Math.min(Infinity, ...saved.filter((other) => other.peripheral === s.peripheral && other.date > s.date).map((other) => other.date));
+        const comparisons = comparePractice(practice, s.date, next, s.peripheral);
+        return (
         <div key={s.id} className="detail">
           <p>
             {new Date(s.date).toLocaleString()} · {s.peripheral}
@@ -120,6 +130,13 @@ export function Loadout({ t }: { t: Translate }) {
           <pre style={{ whiteSpace: "pre-wrap" }}>
             {JSON.stringify(JSON.parse(s.value), null, 2)}
           </pre>
+          {comparisons.map((comparison) => (
+            <p key={`${comparison.mode}-${comparison.seconds}`}>
+              {comparison.mode} · {comparison.seconds}s · {t("treino antes", "practice before")} {comparison.before.toFixed(1)}% ({comparison.beforeCount}) → {t("depois", "after")} {comparison.after.toFixed(1)}% ({comparison.afterCount})
+            </p>
+          ))}
+          {!comparisons.length && <p>{t("Ainda não há três sessões comparáveis antes e depois desta configuração.", "There are not yet three comparable sessions before and after this setting.")}</p>}
+          <p>{t("Comparação descritiva do treino local em até 14 dias, com pelo menos três sessões de cada lado. Não atribui a mudança de desempenho à configuração nem mede o Fortnite.", "Descriptive comparison of local practice within 14 days, with at least three sessions on each side. It does not attribute performance changes to settings or measure Fortnite.")}</p>
           <button
             onClick={() => {
               set(JSON.parse(s.value));
@@ -129,7 +146,7 @@ export function Loadout({ t }: { t: Translate }) {
             {t("Carregar no formulário", "Load into form")}
           </button>
         </div>
-      ))}
+      );})}
     </section>
   );
 }

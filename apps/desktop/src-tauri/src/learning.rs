@@ -13,7 +13,7 @@ pub struct MatchInput {
     pub peripheral: String,
     pub reviewed: bool,
 }
-fn peripheral(s: &str) -> bool {
+pub(crate) fn peripheral(s: &str) -> bool {
     matches!(s, "mouse" | "controller")
 }
 #[tauri::command]
@@ -166,7 +166,7 @@ pub struct Practice {
     elapsed_ms: i64,
     settings: String,
 }
-fn practice_mode(mode: &str) -> bool {
+pub(crate) fn practice_mode(mode: &str) -> bool {
     matches!(
         mode,
         "flick" | "tracking" | "reflex" | "precision" | "switch" | "moving"
@@ -213,7 +213,7 @@ mod tests {
         let v: i64 =
             db.0.query_row("PRAGMA user_version", [], |r| r.get(0))
                 .unwrap();
-        assert_eq!(v, 3);
+        assert_eq!(v, 4);
     }
     #[test]
     fn practice_modes_are_explicit() {
@@ -273,11 +273,43 @@ pub fn save_chat(
 }
 
 #[tauri::command]
-pub fn save_loadout(state: State<Shared>, peripheral: String, value: String) -> Res<()> {
-    if !self::peripheral(&peripheral) || value.len() > 2000 {
+pub fn clear_chat(state: State<Shared>, mode: String, peripheral: String) -> Res<()> {
+    if mode.len() > 80 || mode.is_empty() || !self::peripheral(&peripheral) {
         return Err("settings".into());
     }
-    let v: Value = serde_json::from_str(&value).map_err(|_| "settings")?;
+    let mut a = state.lock().unwrap();
+    a.db.0
+        .execute(
+            "DELETE FROM coach_messages WHERE mode=? AND peripheral=?",
+            params![mode, peripheral],
+        )
+        .map_err(db_err)?;
+    a.note("coach_message_deleted");
+    Ok(())
+}
+
+#[tauri::command]
+pub fn save_loadout(state: State<Shared>, peripheral: String, value: String) -> Res<()> {
+    if !self::peripheral(&peripheral) || !loadout_valid(&value) {
+        return Err("settings".into());
+    }
+    let mut a = state.lock().unwrap();
+    a.db.0
+        .execute(
+            "INSERT INTO loadouts(created,peripheral,value) VALUES(?,?,?)",
+            params![now(), peripheral, value],
+        )
+        .map_err(db_err)?;
+    a.note("loadout");
+    Ok(())
+}
+pub(crate) fn loadout_valid(value: &str) -> bool {
+    if value.len() > 2000 {
+        return false;
+    }
+    let Ok(v) = serde_json::from_str::<Value>(value) else {
+        return false;
+    };
     for (k, max) in [
         ("horizontal", 100.),
         ("vertical", 100.),
@@ -291,23 +323,11 @@ pub fn save_loadout(state: State<Shared>, peripheral: String, value: String) -> 
             .as_f64()
             .is_some_and(|n| n.is_finite() && n >= 0. && n <= max)
         {
-            return Err("settings".into());
+            return false;
         }
     }
-    if !matches!(v["curve"].as_str(), Some("linear" | "exponential"))
-        || !v["binds"].as_str().is_some_and(|s| s.len() <= 1000)
-    {
-        return Err("settings".into());
-    }
-    let mut a = state.lock().unwrap();
-    a.db.0
-        .execute(
-            "INSERT INTO loadouts(created,peripheral,value) VALUES(?,?,?)",
-            params![now(), peripheral, value],
-        )
-        .map_err(db_err)?;
-    a.note("loadout");
-    Ok(())
+    matches!(v["curve"].as_str(), Some("linear" | "exponential"))
+        && v["binds"].as_str().is_some_and(|s| s.len() <= 1000)
 }
 #[tauri::command]
 pub fn loadout_history(state: State<Shared>) -> Res<Vec<Value>> {
