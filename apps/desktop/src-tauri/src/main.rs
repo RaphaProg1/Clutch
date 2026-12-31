@@ -677,6 +677,7 @@ fn main() {
             export_cloud_json,
             import_cloud_training,
             export_clip,
+            export_match_clips,
             backup,
             install_media
         ])

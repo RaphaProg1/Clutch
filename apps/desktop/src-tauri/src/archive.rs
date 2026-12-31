@@ -8,6 +8,14 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use tauri::State;
+fn note_clip_bounds(ms: i64, start: i64, end: i64) -> Option<(i64, i64)> {
+    if ms < start || ms >= end {
+        return None;
+    }
+    let from = (ms - 5000).max(start);
+    let to = (ms + 5000).min(end);
+    (to - from >= 500).then_some((from, to))
+}
 
 #[derive(Deserialize)]
 struct CloudTraining {
@@ -135,6 +143,61 @@ pub async fn export_clip(state: State<'_, Shared>, id: i64, ms: i64) -> Res<bool
     .map_err(|_| "export")?
 }
 #[tauri::command]
+pub async fn export_match_clips(state: State<'_, Shared>, id: i64) -> Res<Option<usize>> {
+    let (path, tools, start, end, points) = {
+        let a = state.lock().unwrap();
+        if a.busy() || a.scanning.is_some() || windows::game().running {
+            return Err("busy".into());
+        }
+        let (segment, start, end): (i64, i64, i64) = a.db.0.query_row(
+            "SELECT m.segment,m.start_ms,m.end_ms FROM matches m JOIN segments s ON s.id=m.segment WHERE m.id=? AND m.reviewed=1 AND s.status='ready'",
+            [id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?)),
+        ).map_err(db_err)?;
+        let mut q = a.db.0.prepare("SELECT id,ms FROM observations WHERE match_id=? AND confidence>0 ORDER BY ms LIMIT 31").map_err(db_err)?;
+        let points = q
+            .query_map([id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
+        if points.is_empty() || points.len() > 30 {
+            return Err("settings".into());
+        }
+        (
+            a.db.path(segment)?,
+            a.tools.clone().ok_or("tools")?,
+            start,
+            end,
+            points,
+        )
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(folder) = rfd::FileDialog::new().pick_folder() else {
+            return Ok(None);
+        };
+        if windows::game().running {
+            return Err("deferred".into());
+        }
+        let mut exported = 0;
+        for (note_id, ms) in points {
+            if windows::game().running {
+                return Err("deferred".into());
+            }
+            let Some((from, to)) = note_clip_bounds(ms, start, end) else {
+                continue;
+            };
+            let destination = folder.join(format!("CLUTCH-match-{id}-note-{note_id}.mp4"));
+            if destination.exists() {
+                continue;
+            }
+            tools.clip(&path, &destination, from, to)?;
+            exported += 1;
+        }
+        Ok(Some(exported))
+    })
+    .await
+    .map_err(|_| "export")?
+}
+#[tauri::command]
 pub async fn backup(state: State<'_, Shared>) -> Res<bool> {
     let picked = tauri::async_runtime::spawn_blocking(|| {
         rfd::FileDialog::new()
@@ -207,5 +270,18 @@ mod tests {
             db.0.query_row("SELECT count(*) FROM practice", [], |r| r.get(0))
                 .unwrap();
         assert_eq!(practice_count, 1);
+    }
+    #[test]
+    fn evidence_clips_stay_inside_the_reviewed_match() {
+        assert_eq!(
+            note_clip_bounds(10_000, 10_000, 30_000),
+            Some((10_000, 15_000))
+        );
+        assert_eq!(
+            note_clip_bounds(29_999, 10_000, 30_000),
+            Some((24_999, 30_000))
+        );
+        assert_eq!(note_clip_bounds(30_000, 10_000, 30_000), None);
+        assert_eq!(note_clip_bounds(100, 0, 300), None);
     }
 }

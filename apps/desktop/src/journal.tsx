@@ -66,6 +66,7 @@ export function Journal({
     [confidence, conf] = useState(0.8),
     [note, text] = useState("");
   const [busy, wait] = useState(false);
+  const [clipMessage, setClipMessage] = useState("");
   async function refresh() {
     set(await invoke("journal"));
   }
@@ -80,6 +81,19 @@ export function Journal({
       err("");
     } catch (e) {
       err(String(e));
+    } finally {
+      wait(false);
+    }
+  }
+  async function exportClips(id: number) {
+    wait(true);
+    setClipMessage("");
+    try {
+      const count = await invoke<number | null>("export_match_clips", { id });
+      if (count !== null) setClipMessage(t(`${count} clipes novos exportados. Arquivos existentes foram preservados.`, `${count} new clips exported. Existing files were preserved.`));
+      err("");
+    } catch (failure) {
+      err(String(failure));
     } finally {
       wait(false);
     }
@@ -320,6 +334,7 @@ export function Journal({
             : error}
         </p>
       )}
+      {clipMessage && <p role="status">{clipMessage}</p>}
       {data.matches.map((m) => (
         <section key={m.id} className="detail">
           <hr />
@@ -336,6 +351,7 @@ export function Journal({
             >
               {t("Abrir vídeo", "Open video")}
             </button>
+            {m.reviewed && data.observations.some((observation) => observation.match_id === m.id && observation.confidence > 0) && <button disabled={busy} onClick={() => void exportClips(m.id)}>{t("Exportar clipes das evidências", "Export evidence clips")}</button>}
           </div>
           {data.observations
             .filter((o) => o.match_id === m.id)
