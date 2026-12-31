@@ -445,13 +445,13 @@ export function Training({ t }: { t: Translate }) {
       )}
       {records.length > 0 && <p>{t("Tracking mede tempo com a mira sobre o alvo; deslocamento conta pontos alcançados; os demais modos medem acertos por disparo. Compare apenas exercícios iguais.", "Tracking measures time with the crosshair on target; movement counts reached waypoints; other modes measure hits per shot. Compare the same exercises only.")}</p>}
       {records.map((r) => (
-        <p key={r.id}>
+        <div key={r.id} className="row"><p>
           {new Date(r.date).toLocaleString()} · {r.mode} · {r.peripheral} ·{" "}
           {r.mode === "movement" ? t(`${waypoints(r.settings)} pontos`, `${waypoints(r.settings)} waypoints`) : `${r.hits}/${r.shots} · ${r.shots ? Math.round((r.hits / r.shots) * 100) : 0}%`} ·{" "}
           {(r.elapsed / 1000).toFixed(1)}s
           {r.mode === "reflex" && reactionMean(r.settings) !== null &&
             ` · ${reactionMean(r.settings)} ms ${t("reação média", "mean reaction")}`}
-        </p>
+        </p><button onClick={() => { if (!window.confirm(t("Excluir este resultado de treino?", "Delete this practice result?"))) return; void invoke("delete_practice", { id: r.id }).then(refresh).catch((failure) => err(String(failure))); }}>{t("Excluir", "Delete")}</button></div>
       ))}
     </section>
   );

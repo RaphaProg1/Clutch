@@ -145,6 +145,7 @@ export function Loadout({ t }: { t: Translate }) {
           >
             {t("Carregar no formulário", "Load into form")}
           </button>
+          <button onClick={() => { if (!window.confirm(t("Excluir esta configuração registrada?", "Delete this recorded setting?"))) return; void invoke("delete_loadout", { id: s.id }).then(refresh).catch((failure) => err(String(failure))); }}>{t("Excluir", "Delete")}</button>
         </div>
       );})}
     </section>

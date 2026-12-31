@@ -212,6 +212,23 @@ pub fn practice_history(state: State<Shared>) -> Res<Vec<Value>> {
     let rows=q.query_map([],|r|Ok(json!({"id":r.get::<_,i64>(0)?,"date":r.get::<_,i64>(1)?,"mode":r.get::<_,String>(2)?,"peripheral":r.get::<_,String>(3)?,"hits":r.get::<_,i64>(4)?,"shots":r.get::<_,i64>(5)?,"elapsed":r.get::<_,i64>(6)?,"settings":r.get::<_,String>(7)?}))).map_err(db_err)?;
     rows.collect::<Result<_, _>>().map_err(db_err)
 }
+#[tauri::command]
+pub fn delete_practice(state: State<Shared>, id: i64) -> Res<()> {
+    if id <= 0 {
+        return Err("settings".into());
+    }
+    let mut a = state.lock().unwrap();
+    if a.db
+        .0
+        .execute("DELETE FROM practice WHERE id=?", [id])
+        .map_err(db_err)?
+        == 0
+    {
+        return Err("missing".into());
+    }
+    a.note("practice_deleted");
+    Ok(())
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -355,4 +372,21 @@ pub fn loadout_history(state: State<Shared>) -> Res<Vec<Value>> {
             .map_err(db_err)?;
     let rows=q.query_map([],|r|Ok(json!({"id":r.get::<_,i64>(0)?,"date":r.get::<_,i64>(1)?,"peripheral":r.get::<_,String>(2)?,"value":r.get::<_,String>(3)?}))).map_err(db_err)?;
     rows.collect::<Result<_, _>>().map_err(db_err)
+}
+#[tauri::command]
+pub fn delete_loadout(state: State<Shared>, id: i64) -> Res<()> {
+    if id <= 0 {
+        return Err("settings".into());
+    }
+    let mut a = state.lock().unwrap();
+    if a.db
+        .0
+        .execute("DELETE FROM loadouts WHERE id=?", [id])
+        .map_err(db_err)?
+        == 0
+    {
+        return Err("missing".into());
+    }
+    a.note("loadout_deleted");
+    Ok(())
 }
