@@ -1,5 +1,7 @@
 export const CALLBACK = "clutch://auth/callback";
-export const PUBLIC_URL = "https://rmvyihtyizberdinacvd.supabase.co";
+export const PUBLIC_URL = import.meta.env.VITE_SUPABASE_URL || "https://unconfigured.supabase.co";
+export const PUBLIC_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || "unconfigured";
+export const SUPABASE_CONFIGURED = Boolean(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
 export const EMAIL_PT =
   "Verifique sua caixa de entrada. O e-mail do CLUTCH pode chegar à pasta de spam ou lixo eletrônico. Caso isso aconteça, marque-o como 'Não é spam'.";
 export const EMAIL_EN =

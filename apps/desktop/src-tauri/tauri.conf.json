@@ -25,7 +25,7 @@
         "enable": true,
         "scope": []
       },
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost https://rmvyihtyizberdinacvd.supabase.co; img-src 'self' data:; media-src 'self' asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'"
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost https://*.supabase.co; img-src 'self' data:; media-src 'self' asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'"
     }
   },
   "bundle": {
@@ -33,7 +33,7 @@
     "resources": [
       "NOTICES.txt",
       "resources/ai/**/*",
-      "resources/vision/clutch-vision-events.exe"
+      "resources/vision/clutch-vision-events/**/*"
     ],
     "targets": [
       "nsis"

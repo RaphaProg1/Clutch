@@ -383,6 +383,14 @@ export function Player({
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [visualKind, setVisualKind] = useState("elimination");
+  const [crop, setCrop] = useState<{x:number;y:number;width:number;height:number}|null>(null);
+  const [anchor, setAnchor] = useState<{x:number;y:number}|null>(null);
+  const [frameMs, setFrameMs] = useState(0);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [cropping, setCropping] = useState(false);
+  useEffect(() => {
+    if (cropping && canvas.current && ref.current) canvas.current.getContext("2d")?.drawImage(ref.current, 0, 0, 640, 360);
+  }, [cropping]);
   const [templates, setTemplates] = useState<{kind: string; file: string}[]>([]);
   useEffect(() => { void invoke<{kind:string;file:string}[]>("ai_visual_templates").then(setTemplates).catch(() => undefined); }, []);
   return (
@@ -411,12 +419,12 @@ export function Player({
       </h2>
       <p>
         {t(
-          "Confiança visual estimada pela proporção de pixels que sustentam a detecção. Não indica probabilidade de um evento do jogo.",
-          "Visual confidence estimates the share of pixels supporting detection. It is not a gameplay event probability.",
+          "Confiança visual baseada na similaridade entre o marcador e a imagem. Não indica probabilidade de um evento do jogo.",
+          "Visual confidence is based on similarity between the marker and the image. It is not a gameplay event probability.",
         )}
       </p>
       {clip.events.map((e) => (
-        <div className="signal" key={e.ms}>
+        <div className="signal" key={`${e.ms}-${e.kind}`}>
           <button
             onClick={() => {
               if (ref.current) ref.current.currentTime = e.ms / 1000;
@@ -441,6 +449,7 @@ export function Player({
                   await invoke("review", {
                     id: row.id,
                     ms: e.ms,
+                    kind: e.kind,
                     score: e.review === x ? 0 : x,
                   });
                   update({
@@ -458,7 +467,53 @@ export function Player({
         </div>
       ))}
       <div className="row"><label>{t("Evento do marcador", "Marker event")} <select value={visualKind} onChange={(e) => setVisualKind(e.target.value)}>{["elimination","death","victory","storm","inventory","shield","health"].map((kind) => <option key={kind} value={kind}>{labels(t)[kind] ?? kind}</option>)}</select></label><button onClick={() => run(async () => { const added=await invoke<boolean>("ai_visual_add_template",{kind:visualKind}); if (added) { setTemplates(await invoke("ai_visual_templates")); notify(t("Marcador visual adicionado.","Visual marker added.")); } })}>{t("Adicionar recorte PNG", "Add PNG crop")}</button><button disabled={!templates.length} onClick={() => run(async () => { const count=await invoke<number>("ai_visual_scan",{id:row.id}); update({...(await invoke<Omit<Clip,"id">>("video",{id:row.id})),id:row.id}); notify(t(`${count} eventos visuais detectados para revisão.`,`${count} visual events detected for review.`)); })}>{t("Analisar marcadores", "Scan markers")}</button></div>
+      <button onClick={() => {
+        const video = ref.current;
+        if (!video || video.readyState < 2 || video.seeking) return;
+        video.pause();
+        setFrameMs(Math.round(video.currentTime * 1000));
+        setCrop(null);
+        setAnchor(null);
+        setCropping(true);
+      }}>{t("Criar marcador do vídeo", "Create marker from video")}</button>
+      {cropping && <div>
+        <p>{t("Arraste sobre o HUD para selecionar o marcador.", "Drag over the HUD to select a marker.")}</p>
+        <div style={{position:"relative",width:"100%",maxWidth:640}}>
+          <canvas ref={canvas} width={640} height={360} style={{width:"100%",display:"block",touchAction:"none",cursor:"crosshair"}}
+            onPointerDown={(e) => {
+              const b=e.currentTarget.getBoundingClientRect();
+              const x=Math.max(0,Math.min(640,Math.round((e.clientX-b.left)*640/b.width)));
+              const y=Math.max(0,Math.min(360,Math.round((e.clientY-b.top)*360/b.height)));
+              e.currentTarget.setPointerCapture(e.pointerId);
+              setAnchor({x,y}); setCrop(null);
+            }}
+            onPointerMove={(e) => {
+              if (!anchor) return;
+              const b=e.currentTarget.getBoundingClientRect();
+              const x=Math.max(0,Math.min(640,Math.round((e.clientX-b.left)*640/b.width)));
+              const y=Math.max(0,Math.min(360,Math.round((e.clientY-b.top)*360/b.height)));
+              setCrop({x:Math.min(x,anchor.x),y:Math.min(y,anchor.y),width:Math.abs(x-anchor.x),height:Math.abs(y-anchor.y)});
+            }}
+            onPointerUp={() => setAnchor(null)}
+            onPointerCancel={() => {setAnchor(null);setCrop(null);}} />
+          {crop && <div style={{position:"absolute",pointerEvents:"none",boxSizing:"border-box",border:"2px solid #22c55e",left:(crop.x/640*100)+"%",top:(crop.y/360*100)+"%",width:(crop.width/640*100)+"%",height:(crop.height/360*100)+"%"}} />}
+        </div>
+        <p>{crop ? crop.width+" × "+crop.height : "12–320 × 12–240 px"}</p>
+        <div className="row">
+          <button disabled={!crop || !!anchor || crop.width<12 || crop.height<12 || crop.width>320 || crop.height>240} onClick={() => {
+            if (!crop) return;
+            run(async () => {
+              await invoke("ai_visual_create_template",{data:{id:row.id,ms:frameMs,...crop,kind:visualKind}});
+              setTemplates(await invoke("ai_visual_templates"));
+              setCropping(false);
+              notify(t("Marcador visual criado.","Visual marker created."));
+            });
+          }}>{t("Salvar marcador","Save marker")}</button>
+          <button onClick={() => setCropping(false)}>{t("Cancelar","Cancel")}</button>
+        </div>
+      </div>}
       <p>{t(`Marcadores locais: ${templates.length}. Use um recorte do HUD PNG na escala de análise 640×360. Detecções exigem duas amostras consecutivas e devem ser confirmadas; elas não medem habilidade.`, `Local markers: ${templates.length}. Use a PNG HUD crop at the 640×360 analysis scale. Detections require two consecutive samples and must be confirmed; they do not measure skill.`)}</p>
+      {templates.map((marker) => <div className="row" key={marker.file}><span>{labels(t)[marker.kind] ?? marker.kind} · {marker.file}</span><button onClick={() => { if (!window.confirm(t("Remover este marcador local? Os eventos já revisados permanecem no histórico.","Remove this local marker? Previously reviewed events remain in history."))) return; run(async () => { await invoke("ai_visual_remove_template",{file:marker.file}); setTemplates(await invoke("ai_visual_templates")); }); }}>{t("Remover", "Remove")}</button></div>)}
       <button
         onClick={() =>
           run(async () => {

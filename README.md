@@ -1,6 +1,6 @@
 # CLUTCH · Desenvolvimento experimental
 
-A versão atual é 0.2.0-alpha.1, com funções parciais de várias etapas. Consulte [estado verificado](IMPLEMENTATION_STATUS.md), [conta e e-mails](docs/AUTHENTICATION.md), [uso das funções novas](docs/EXPERIMENTAL.md) e [retomada](NEXT_TASKS.md). Não é Release 1.0. Os artefatos desta revisão ficam em `artifacts/experimental-auth/` quando gerados.
+A versão atual é 0.2.0-alpha.1, com funções parciais de várias etapas. Consulte [estado verificado](IMPLEMENTATION_STATUS.md), [configuração externa](docs/CONFIGURACAO_EXTERNA.md), [conta e e-mails](docs/AUTHENTICATION.md), [modelos locais](docs/MODELOS.md) e [retomada](NEXT_TASKS.md). Não é Release 1.0. Os artefatos desta revisão ficam em `artifacts/testing-2027-01-01-final/`.
 
 # Base Alpha 0.1
 
@@ -20,7 +20,7 @@ Na página **Gravações**, também é possível selecionar um MP4 local autoriz
 4. Com o cliente do jogo aberto e visível, clique em **Preparar gravação**, selecione a janela, autorize e inicie. Minimize o CLUTCH para jogar. **Pausar** finaliza o trecho, **Retomar** cria outro na mesma sessão e **Encerrar** fecha a sessão. Fechar o CLUTCH também encerra a captura. Não há atalhos globais.
 5. Feche o Fortnite e mantenha o CLUTCH aberto para processar a fila. Em **Gravações**, abra o vídeo e clique nos horários para conferir os sinais. Use os controles de confirmação ou rejeição para revisar cada marcador. Rejeitados saem do total e continuam auditáveis. A exportação JSON fica em Configurações. A lixeira no histórico exclui vídeo e registro após confirmação.
 
-O registro de sessão é manual. Uma sessão pode conter várias partidas ou nenhuma. Sinais disponíveis são tela escura persistente e mudança visual brusca. As respectivas confianças são medidas de cobertura de pixels. Não há inferência de eliminações, resultados ou decisões de jogo. A Alpha não inclui detecção automática de partida, áudio, clipes automáticos, limpeza automática, chat, treino ou personalização. Veja [limitações e validação](docs/VALIDACAO.md).
+O registro de sessão é manual. Uma sessão pode conter várias partidas ou nenhuma. A análise básica detecta tela escura persistente e mudança visual brusca. Quando existem templates HUD criados pelo usuário a partir de um quadro pausado, a fila de pós-processamento executa também a comparação visual automaticamente; os eventos exigem revisão. A varredura manual continua disponível para vídeos antigos. Sem templates licenciados e dados de validação, o aplicativo não infere eliminações, resultados, decisões ou habilidade de forma confiável. O treino 3D, o chat local opcional via Qwen3/llama.cpp, os desafios e o backup manual já têm implementação, mas ainda carecem de validação em uso real. Veja [limitações e validação](docs/VALIDACAO.md).
 
 ## Compilação no Windows
 
@@ -29,11 +29,19 @@ Pré-requisitos de desenvolvimento incluem Git, Node.js 24 e npm, Rust estável 
 ```powershell
 cd apps/desktop
 npm ci
+# Copie .env.example para .env.local e preencha somente a URL/chave publishable do Supabase.
 npm run tauri dev
 # Em outro terminal ou depois de fechar o modo dev
 npm run lint
 npm test
 npm run build
+cd ../..
+# Para o build com análise visual e chat, prepare os recursos locais antes do Tauri:
+python -m pip install -r ai/requirements.txt pyinstaller
+.\scripts\stage-visual-detector.ps1
+.\scripts\stage-llama-runtime.ps1
+python scripts/notices.py
+cd apps/desktop
 npm run tauri build
 cd ../..
 cargo fmt --all --check

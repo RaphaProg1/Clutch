@@ -5,6 +5,8 @@ import {
   callbackCode,
   pendingValid,
   PUBLIC_URL,
+  PUBLIC_KEY,
+  SUPABASE_CONFIGURED,
   CALLBACK,
 } from "./auth-policy";
 export const secure = {
@@ -15,7 +17,7 @@ export const secure = {
 };
 export const supabase = createClient(
   PUBLIC_URL,
-  "sb_publishable_P9bJc6k739ej3_gKvBpYcw_mz0Tk_Ru",
+  PUBLIC_KEY,
   {
     auth: {
       storage: secure,
@@ -61,14 +63,19 @@ export async function handleCallback(raw: string) {
   }
 }
 export async function listenAuth(report: (message: string) => void) {
+  const seen = new Set<string>();
   const process = (urls: string[]) => {
-    for (const raw of urls)
+    for (const raw of urls) {
+      if (seen.has(raw)) continue;
+      seen.add(raw);
+      window.setTimeout(() => seen.delete(raw), 15 * 60 * 1000);
       void handleCallback(raw)
         .then(() => report("auth_ok"))
         .catch((error) => report(
           error instanceof Error && ["auth_busy", "auth_expired", "auth_verifier", "auth_exchange", "auth_denied"].includes(error.message)
             ? error.message : "auth_callback",
         ));
+    }
   };
   const off = await onOpenUrl(process);
   try {
@@ -81,11 +88,22 @@ export async function listenAuth(report: (message: string) => void) {
   }
 }
 export async function oauth(provider: "google" | "discord") {
-  await prepareCallback();
+  if (!SUPABASE_CONFIGURED) throw Error("auth_config");
+  try { await invoke("register_auth_protocol"); } catch { throw Error("auth_protocol"); }
+  try { await secure.setItem("clutch-auth-pending", String(Date.now())); } catch (cause) {
+    const code = cause instanceof Error ? cause.message : String(cause);
+    console.error("[CLUTCH] Pending auth storage failure:", code.replace(/[^a-zA-Z0-9_ :.-]/g, "?").slice(0, 180));
+    throw Error("auth_storage_detail:" + code.replace(/[^a-zA-Z0-9_ :.-]/g, "?").slice(0, 180));
+  }
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider,
     options: { redirectTo: CALLBACK, skipBrowserRedirect: true },
   });
   if (error || !data.url) throw Error("auth_network");
-  await invoke("open_auth", { url: data.url });
+  try {
+    await invoke("open_auth", { url: data.url });
+  } catch (cause) {
+    const code = cause instanceof Error ? cause.message : String(cause);
+    throw Error(code === "auth_callback" ? "auth_oauth_url" : code === "auth_protocol" ? "auth_protocol" : "auth_browser");
+  }
 }

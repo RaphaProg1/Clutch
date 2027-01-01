@@ -33,6 +33,16 @@ struct Detection {
     confidence: f64,
     template: String,
 }
+#[derive(Deserialize)]
+pub struct TemplateCropInput {
+    id: i64,
+    ms: i64,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    kind: String,
+}
 fn directory(app: &AppHandle) -> Res<PathBuf> {
     Ok(app
         .path()
@@ -66,6 +76,23 @@ fn read_manifest(root: &Path) -> Res<Vec<Template>> {
 #[tauri::command]
 pub fn ai_visual_templates(app: AppHandle) -> Res<Vec<Template>> {
     read_manifest(&directory(&app)?)
+}
+#[tauri::command]
+pub fn ai_visual_remove_template(app: AppHandle, file: String) -> Res<()> {
+    let root = directory(&app)?;
+    let mut manifest = read_manifest(&root)?;
+    let before = manifest.len();
+    manifest.retain(|item| item.file != file);
+    if manifest.len() == before {
+        return Err("missing".into());
+    }
+    fs::write(
+        root.join("manifest.json"),
+        serde_json::to_vec(&manifest).map_err(|_| "settings")?,
+    )
+    .map_err(|_| "folder")?;
+    fs::remove_file(root.join(file)).map_err(|_| "folder")?;
+    Ok(())
 }
 #[tauri::command]
 pub async fn ai_visual_add_template(app: AppHandle, kind: String) -> Res<bool> {
@@ -112,39 +139,154 @@ pub async fn ai_visual_add_template(app: AppHandle, kind: String) -> Res<bool> {
     Ok(true)
 }
 #[tauri::command]
-pub async fn ai_visual_create_template(app:AppHandle,state:State<'_,Shared>,id:i64,ms:i64,x:i32,y:i32,width:i32,height:i32,kind:String)->Res<()> {
-    if !KINDS.contains(&kind.as_str()) || ms<0 || x<0 || y<0 || width<12 || height<12 || width>320 || height>240 || x+width>640 || y+height>360 {return Err("settings".into());}
-    if windows::game().running {return Err("deferred".into());}
-    let shared=state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move||create_template(&app,&shared,id,ms,x,y,width,height,&kind)).await.map_err(|_|"visual_runtime".to_string())?
+pub async fn ai_visual_create_template(
+    app: AppHandle,
+    state: State<'_, Shared>,
+    data: TemplateCropInput,
+) -> Res<()> {
+    if !KINDS.contains(&data.kind.as_str())
+        || data.ms < 0
+        || data.x < 0
+        || data.y < 0
+        || data.width < 12
+        || data.height < 12
+        || data.width > 320
+        || data.height > 240
+        || data.x + data.width > 640
+        || data.y + data.height > 360
+    {
+        return Err("settings".into());
+    }
+    if windows::game().running {
+        return Err("deferred".into());
+    }
+    let shared = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || create_template(&app, &shared, &data))
+        .await
+        .map_err(|_| "visual_runtime".to_string())?
 }
-fn create_template(app:&AppHandle,state:&Shared,id:i64,ms:i64,x:i32,y:i32,width:i32,height:i32,kind:&str)->Res<()> {
-    let path={let a=state.lock().unwrap();let path=a.db.path(id)?;let (duration,status):(i64,String)=a.db.0.query_row("SELECT duration,status FROM segments WHERE id=?",[id],|r|Ok((r.get(0)?,r.get(1)?))).map_err(db_err)?;if status!="ready" || ms>=duration {return Err("missing".into());}path};
-    let root=directory(app)?;fs::create_dir_all(&root).map_err(|_|"folder")?;
-    let mut manifest=read_manifest(&root)?;if manifest.len()>=32{return Err("settings".into());}
-    let file=format!("marker-{}.png",now());let output=root.join(&file);
-    let exe=app.path().resolve("resources/vision/clutch-vision-events.exe",BaseDirectory::Resource).map_err(|_|"visual_runtime")?;
-    let mut child=Command::new(exe).creation_flags(0x08000000).args(["--video"]).arg(path).args(["--output"]).arg(&output).args(["--crop","--ms"]).arg(ms.to_string()).args(["--rect",&x.to_string(),&y.to_string(),&width.to_string(),&height.to_string()]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|_|"visual_runtime")?;
-    let _job=windows::guard(&mut child).map_err(|_|{let _=child.kill();"visual_runtime"})?;
-    let start=Instant::now();let status=loop { if windows::game().running || start.elapsed()>Duration::from_secs(60) {let _=child.kill();let _=child.wait();let _=fs::remove_file(&output);return Err("deferred".into());}if let Some(status)=child.try_wait().map_err(|_|"visual_runtime")?{break status;}thread::sleep(Duration::from_millis(150));};
-    if !status.success() || !output.is_file(){let _=fs::remove_file(&output);return Err("visual_template".into());}
-    manifest.push(Template{kind:kind.into(),file,threshold:0.94});
-    fs::write(root.join("manifest.json"),serde_json::to_vec(&manifest).map_err(|_|"settings")?).map_err(|_|"folder")?;
+fn create_template(app: &AppHandle, state: &Shared, data: &TemplateCropInput) -> Res<()> {
+    let TemplateCropInput {
+        id,
+        ms,
+        x,
+        y,
+        width,
+        height,
+        kind,
+    } = data;
+    let path = {
+        let a = state.lock().unwrap();
+        let path = a.db.path(*id)?;
+        let (duration, status): (i64, String) =
+            a.db.0
+                .query_row(
+                    "SELECT duration,status FROM segments WHERE id=?",
+                    [id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .map_err(db_err)?;
+        if status != "ready" || *ms >= duration {
+            return Err("missing".into());
+        }
+        path
+    };
+    let root = directory(app)?;
+    fs::create_dir_all(&root).map_err(|_| "folder")?;
+    let mut manifest = read_manifest(&root)?;
+    if manifest.len() >= 32 {
+        return Err("settings".into());
+    }
+    let file = format!("marker-{}.png", now());
+    let output = root.join(&file);
+    let exe = app
+        .path()
+        .resolve(
+            "resources/vision/clutch-vision-events/clutch-vision-events.exe",
+            BaseDirectory::Resource,
+        )
+        .map_err(|_| "visual_runtime")?;
+    let mut child = Command::new(exe)
+        .creation_flags(0x08000000)
+        .args(["--video"])
+        .arg(path)
+        .args(["--output"])
+        .arg(&output)
+        .args(["--crop", "--ms"])
+        .arg(ms.to_string())
+        .args([
+            "--rect",
+            &x.to_string(),
+            &y.to_string(),
+            &width.to_string(),
+            &height.to_string(),
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| "visual_runtime")?;
+    let _job = windows::guard(&mut child).map_err(|_| {
+        let _ = child.kill();
+        "visual_runtime"
+    })?;
+    let start = Instant::now();
+    let status = loop {
+        if windows::game().running || start.elapsed() > Duration::from_secs(60) {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = fs::remove_file(&output);
+            return Err("deferred".into());
+        }
+        if let Some(status) = child.try_wait().map_err(|_| "visual_runtime")? {
+            break status;
+        }
+        thread::sleep(Duration::from_millis(150));
+    };
+    if !status.success() || !output.is_file() {
+        let _ = fs::remove_file(&output);
+        return Err("visual_template".into());
+    }
+    manifest.push(Template {
+        kind: kind.clone(),
+        file,
+        threshold: 0.94,
+    });
+    fs::write(
+        root.join("manifest.json"),
+        serde_json::to_vec(&manifest).map_err(|_| "settings")?,
+    )
+    .map_err(|_| "folder")?;
     Ok(())
 }
 #[tauri::command]
 pub async fn ai_visual_scan(app: AppHandle, state: State<'_, Shared>, id: i64) -> Res<usize> {
+    let shared = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        scan_after_completion(&app, &shared, id)?.ok_or_else(|| "visual_templates".into())
+    })
+    .await
+    .map_err(|_| "visual_scan".to_string())?
+}
+pub fn scan_after_completion(app: &AppHandle, state: &Shared, id: i64) -> Res<Option<usize>> {
     if windows::game().running {
         return Err("deferred".into());
     }
-    let root = directory(&app)?;
+    let root = directory(app)?;
     if read_manifest(&root)?.is_empty() {
-        return Err("visual_templates".into());
+        return Ok(None);
     }
-    let shared = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || scan(&app, &shared, &root, id))
-        .await
-        .map_err(|_| "visual_scan".to_string())?
+    {
+        let mut a = state.lock().unwrap();
+        if a.scanning.is_some() || a.busy() {
+            return Err("busy".into());
+        }
+        a.scanning = Some(id);
+        a.note("visual_scan_started");
+    }
+    let result = scan(app, state, &root, id);
+    state.lock().unwrap().scanning = None;
+    result.map(Some)
 }
 fn scan(app: &AppHandle, state: &Shared, root: &Path, id: i64) -> Res<usize> {
     let (path, duration) = {
@@ -166,7 +308,7 @@ fn scan(app: &AppHandle, state: &Shared, root: &Path, id: i64) -> Res<usize> {
     let exe = app
         .path()
         .resolve(
-            "resources/vision/clutch-vision-events.exe",
+            "resources/vision/clutch-vision-events/clutch-vision-events.exe",
             BaseDirectory::Resource,
         )
         .map_err(|_| "visual_runtime")?;

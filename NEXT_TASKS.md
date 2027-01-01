@@ -1,5 +1,26 @@
 # Próximas tarefas executáveis
 
+## Página Conta
+
+O ajuste visual de Perfil, Comunidade, Amigos, Backup e Segurança foi compilado em `D:\CLUTCH\target\release\clutch.exe`. Ao reabrir o aplicativo, conferir o menu com a conta real, especialmente dados de amigos e relatórios vindos do Supabase. O teste automatizado do layout usou fixtures e não valida RLS ou migrations remotas. Preservar as abas e os fluxos existentes ao corrigir problemas encontrados.
+
+## Retomada após correção OAuth
+
+1. O commit `f22ba58` corrigiu a lista de chaves DPAPI do SDK PKCE. Google e Discord foram concluídos pelo usuário no executável sem bundle. O onboarding do commit `7c481f8` foi compilado em `D:\CLUTCH\target\release\clutch.exe`; o usuário confirmou que a tela apareceu, salvou as respostas e que a conta reabriu direto no dashboard. Não usar tokens ou links em ferramentas.
+2. Os dois commits foram enviados a `origin/feat/video-marker-editor` e o PR #2 foi atualizado sem merge. O teste `apps/desktop/tests/onboarding-ui.mjs` usa fixture e não substitui teste remoto. Se o teste humano revelar erro, corrigir na mesma branch e atualizar o PR.
+3. Usar `RUSTUP_HOME=D:\DevStorage\User\.rustup`, `CARGO_TARGET_DIR=D:\CLUTCH\target`, cache npm em `D:\DevStorage\npm-cache`. Conferir C/D antes de builds e não usar `%LOCALAPPDATA%\clutch-build-alpha`.
+4. Testar e-mail/OTP, persistência/renovação de sessão e migrations 002–005 num projeto de teste com duas contas. Não reaplicar 001, não alterar o Supabase principal sem evidência, não criar instalador rotulado 1.0 antes dos recursos essenciais.
+
+## Retomada do checkpoint de 01/01/2027
+
+1. Conferir `git status` em `feat/video-marker-editor`, sem resetar ou sobrescrever mudanças do usuário. O código próprio da branch foi revisado. Não publicar release nem fazer push automaticamente.
+2. Instalador, portátil, ZIP do código-fonte e `SHA256SUMS.txt` estão em `artifacts/testing-2027-01-01-final`; o portátil iniciou por nove segundos, os ZIPs passaram na verificação e `.env.local` não consta no código empacotado. O teste de inicialização não cobre os fluxos internos. Manter a versão 0.2.0-alpha.1 até existir validação das funções principais.
+3. Configurar migrations 002–005 em projeto de teste e depois no Supabase principal, sem repetir 001. Rodar `apps/desktop/tests/remote-rls-smoke.mjs` com duas contas descartáveis e credenciais somente no ambiente. Seguir `docs/CONFIGURACAO_EXTERNA.md`.
+4. Verificar os três templates OTP, URLs de callback e rastreamento Brevo; retestar Google/Discord com consentimento humano e registrar apenas código de erro categorizado, jamais token ou link. A abertura do protocolo `clutch://` sozinha não valida OAuth.
+5. Capturar partidas reais autorizadas para criar/validar templates HUD; testar a nova varredura automática após a análise base, medir falsos positivos, precisão e impacto FPS no hardware de referência. Completar análise de HUD, reconhecimento de erros, áudio, sincronização automática, equipes, ranking confiável e atualização assinada. Sem esses itens, 1.0 continua incompleta.
+
+## Notas históricas
+
 Migration remota nova: `supabase/migrations/004_friends_and_blocks.sql` deve ser revisada e testada em projeto isolado com duas contas, depois aplicada **após** 002/003, sem repetir 001. A UI `src/friends.tsx` compila, mas não foi testada com servidor; testar RLS, solicitações, bloqueio e rate limit. Não usar chave administrativa no desktop. Se a migration falhar, manter a tela como erro explícito e continuar recursos locais.
 
 Último checkpoint: modo de deslocamento e recuo simulado no treino 3D, gráfico real de anotações por semana/mês, exportação de relatórios e clipes de evidências revisadas, exclusão de registros locais e restauração idempotente de treino/configurações. Teste Playwright/Edge com fixtures abriu canvas WebGL de deslocamento e cancelou; não validou periférico real. Build Tauri sem bundle atualizado passou em Windows x64. Pendem modelo de visão confiável, dados anotados, OAuth humano, migrations remotas 002/003, treino físico, Supabase real com duas contas, benchmark FPS e recursos sociais completos. Não rotular 1.0 ou criar instalador intermediário.
