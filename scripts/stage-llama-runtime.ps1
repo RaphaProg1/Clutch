@@ -32,3 +32,8 @@ foreach ($source in $sources) {
   Get-ChildItem -LiteralPath $expanded -File | Where-Object { $_.Extension -eq '.dll' -or $_.Name -eq 'llama-cli.exe' -or $_.Name -like 'LICENSE*' } | Copy-Item -Destination $target -Force
   if (!(Test-Path -LiteralPath (Join-Path $target 'llama-cli.exe'))) { throw "Runtime incomplete: $kind" }
 }
+$license = Join-Path $dest 'LICENSE-llama.cpp'
+if (!(Test-Path -LiteralPath $license)) {
+  Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/ggml-org/llama.cpp/b13868/LICENSE' -OutFile $license
+}
+if (-not ((Get-Content -LiteralPath $license -TotalCount 1) -eq 'MIT License')) { throw 'llama.cpp license missing' }

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase, oauth, prepareCallback } from "./auth";
-import { CALLBACK, EMAIL_PT, EMAIL_EN, resendSeconds } from "./auth-policy";
+import { CALLBACK, EMAIL_PT, EMAIL_EN, resendSeconds, SUPABASE_CONFIGURED } from "./auth-policy";
 import type { Translate } from "./data";
 import googleG from "./assets/google-g.png";
 import discordSymbol from "./assets/discord-symbol.svg";
@@ -25,6 +25,7 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
   const [message, msg] = useState(""),
     [error, err] = useState(""),
     [accepted, accept] = useState(false),
+    [requested, setRequested] = useState(false),
     [kind, mailKind] = useState<MailKind>(savedMailKind),
     [otp, setOtp] = useState("");
   const [until, deadline] = useState(
@@ -148,7 +149,6 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
     accept(false);
     mailKind(type);
     localStorage.setItem("clutch-mail-kind", type);
-    cooldown();
     await prepareCallback();
     let failure: unknown;
     if (type === "recovery") {
@@ -184,8 +184,10 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
       failure = r.error;
     }
     if (failure) throw failure;
+    cooldown();
     mailKind(type);
     accept(true);
+    setRequested(true);
     msg(
       label(
         "Solicitação aceita pelo servidor. A entrega ainda não foi confirmada. Se o endereço for elegível, você receberá as instruções.",
@@ -228,6 +230,7 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
           "Local features work in guest mode. Signing in does not upload recordings or clips.",
         )}
       </p>
+      {!SUPABASE_CONFIGURED && <p role="status">{label("Conta online indisponível neste build: configure VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY em .env.local antes de compilar. O modo visitante funciona offline.", "Online account is unavailable in this build: configure VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env.local before building. Guest mode works offline.")}</p>}
       {user ? (
         <>
           {localStorage.getItem("clutch-recovery") === "1" && <p role="status">{label("Defina uma nova senha abaixo para concluir a recuperação.", "Set a new password below to finish recovery.")}</p>}
@@ -248,7 +251,7 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
               });
             }}
           >
-            <fieldset disabled={busy}>
+            <fieldset disabled={busy || !SUPABASE_CONFIGURED}>
               <label>
                 {label("Nome de exibição", "Display name")}
                 <input
@@ -278,7 +281,7 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
               void action(() => sendMail("email_change", true));
             }}
           >
-            <fieldset disabled={busy}>
+            <fieldset disabled={busy || !SUPABASE_CONFIGURED}>
               {emailInput}
               <button disabled={seconds > 0}>
                 {label("Solicitar alteração de e-mail", "Request email change")}
@@ -296,7 +299,7 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
               });
             }}
           >
-            <fieldset disabled={busy}>
+            <fieldset disabled={busy || !SUPABASE_CONFIGURED}>
               <label>
                 {label("Nova senha", "New password")}
                 <input
@@ -386,7 +389,7 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
               });
             }}
           >
-            <fieldset disabled={busy}>
+            <fieldset disabled={busy || !SUPABASE_CONFIGURED}>
               {emailInput}
               <label>
                 {label("Senha", "Password")}
@@ -422,14 +425,14 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
           <div className="row">
             <button
               className="provider google-provider"
-              disabled={busy}
+              disabled={busy || !SUPABASE_CONFIGURED}
               onClick={() => void action(() => oauth("google"), "oauth")}
             >
               <img src={googleG} alt="" />{label("Continuar com Google", "Continue with Google")}
             </button>
             <button
               className="provider discord-provider"
-              disabled={busy}
+              disabled={busy || !SUPABASE_CONFIGURED}
               onClick={() => void action(() => oauth("discord"), "oauth")}
             >
               <img src={discordSymbol} alt="" />{label("Continuar com Discord", "Continue with Discord")}
@@ -450,16 +453,16 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
         </div>
       )}
       {error && <p role="alert">{error}</p>}
-      <div className="row">
+      {requested && <div className="row">
         <button
-          disabled={busy || seconds > 0 || !email.includes("@")}
+          disabled={busy || !SUPABASE_CONFIGURED || seconds > 0 || !email.includes("@")}
           onClick={() => void action(() => sendMail(kind))}
         >
           {seconds > 0
             ? label("Reenviar em ", "Resend in ") + seconds + "s"
             : label("Reenviar e-mail", "Resend email")}
         </button>
-      </div>
+      </div>}
       {((!user && kind !== "email_change") || (user && kind === "email_change")) && (
         <form onSubmit={(e) => { e.preventDefault(); void action(async () => {
           if (kind === "recovery") localStorage.setItem("clutch-recovery", "1");
@@ -470,7 +473,7 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
             ? label("Código confirmado. Defina uma nova senha na seção Conta.", "Code confirmed. Set a new password in Account.")
             : label("Conta confirmada.", "Account confirmed."));
         }); }}>
-          <fieldset disabled={busy}>
+          <fieldset disabled={busy || !SUPABASE_CONFIGURED}>
             <label>{label("Código do e-mail", "Email code")}
               <input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,8}" minLength={6} maxLength={8} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))} />
             </label>

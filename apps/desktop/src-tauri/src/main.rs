@@ -465,17 +465,21 @@ fn video(app: tauri::AppHandle, state: State<Shared>, id: i64) -> Res<Value> {
     Ok(json!({"path":p,"events":a.db.events(id)?}))
 }
 #[tauri::command]
-fn review(state: State<Shared>, id: i64, ms: i64, score: i32) -> Res<()> {
-    if !(-1..=1).contains(&score) {
+fn review(state: State<Shared>, id: i64, ms: i64, kind: String, score: i32) -> Res<()> {
+    if !(-1..=1).contains(&score) || kind.len() > 40 || kind.is_empty() {
         return Err("settings".into());
     }
     let mut a = state.lock().unwrap();
-    a.db.0
-        .execute(
-            "UPDATE events SET review=? WHERE segment=? AND ms=?",
-            params![score, id, ms],
-        )
-        .map_err(db_err)?;
+    let changed =
+        a.db.0
+            .execute(
+                "UPDATE events SET review=? WHERE segment=? AND ms=? AND kind=?",
+                params![score, id, ms, kind],
+            )
+            .map_err(db_err)?;
+    if changed != 1 {
+        return Err("missing".into());
+    }
     a.note("review");
     Ok(())
 }
@@ -691,6 +695,7 @@ fn main() {
             ai_visual_templates,
             ai_visual_add_template,
             ai_visual_create_template,
+            ai_visual_remove_template,
             ai_visual_scan,
             create_challenge,
             challenge_history,

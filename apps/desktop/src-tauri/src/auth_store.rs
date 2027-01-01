@@ -138,7 +138,7 @@ pub fn auth_write(app: tauri::AppHandle, key: String, value: Option<String>) -> 
 fn valid_oauth_url(url: &str) -> Res<()> {
     let u = tauri::Url::parse(url).map_err(|_| "auth_callback")?;
     if u.scheme() != "https"
-        || u.host_str() != Some("rmvyihtyizberdinacvd.supabase.co")
+        || u.host_str() != Some(env!("CLUTCH_SUPABASE_HOST"))
         || u.path() != "/auth/v1/authorize"
         || u.port().is_some()
         || !u.username().is_empty()
@@ -196,8 +196,8 @@ mod tests {
     }
     #[test]
     fn oauth_url_rejects_duplicate_security_parameters() {
-        let valid = "https://rmvyihtyizberdinacvd.supabase.co/auth/v1/authorize?provider=google&redirect_to=clutch%3A%2F%2Fauth%2Fcallback&code_challenge_method=s256&code_challenge=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ";
-        assert!(valid_oauth_url(valid).is_ok());
+        let valid = format!("https://{}/auth/v1/authorize?provider=google&redirect_to=clutch%3A%2F%2Fauth%2Fcallback&code_challenge_method=s256&code_challenge=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ",env!("CLUTCH_SUPABASE_HOST"));
+        assert!(valid_oauth_url(&valid).is_ok());
         assert!(
             valid_oauth_url(&format!("{valid}&redirect_to=https%3A%2F%2Fexample.com")).is_err()
         );

@@ -33,7 +33,7 @@ class VisualEventsTest(unittest.TestCase):
             self.assertGreaterEqual(events[0]["confidence"], 0.94)
             crop_marker(video, 750, (100, 50, 80, 32), root / "from-video.png")
             self.assertTrue((root / "from-video.png").is_file())
-            executable = Path("apps/desktop/src-tauri/resources/vision/clutch-vision-events.exe")
+            executable = Path("apps/desktop/src-tauri/resources/vision/clutch-vision-events/clutch-vision-events.exe")
             if executable.is_file():
                 output = root / "events.json"
                 subprocess.run([str(executable.resolve()), "--video", str(video), "--templates", str(root), "--output", str(output)], check=True, timeout=60)

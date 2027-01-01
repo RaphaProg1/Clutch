@@ -1,4 +1,18 @@
-# CLUTCH — estado em 30/12/2026
+# CLUTCH — estado verificado em 01/01/2027
+
+## Checkpoint mais recente (leia antes das notas históricas abaixo)
+
+Branch `feat/video-marker-editor`, HEAD inicial `c3f22ad`; remote `origin` aponta para `RaphaProg1/CLUTCH`. A alteração própria da branch é o recorte de HUD no vídeo pausado e foi revisada sem sobrescrever `main`. A versão permanece `0.2.0-alpha.1`: reconhecimento universal de Fortnite, OAuth humano, migrations remotas e testes com partidas reais ainda impedem 1.0. Nenhum push ou release foi feito.
+
+Implementado nesta revisão: configuração pública Supabase por `apps/desktop/.env.local` ignorado e `.env.example` versionável; validação nativa do host OAuth derivada da configuração; arquivos DPAPI substituídos atomicamente; callback duplicado deduplicado; revisão individual de eventos pelo par timestamp/tipo; remoção de templates; detector OpenCV em diretório PyInstaller para inicialização rápida; prompt do llama.cpp enviado como uma interação; verificação de espaço antes do download do modelo; contagem de reenvio de e-mail só após aceite do servidor; teste remoto de RLS com duas contas descartáveis preparado; avisos de licenças gerados. Recursos agrupados em `src-tauri/resources/ai` e `resources/vision` são ignorados por Git e entram apenas no bundle. `.env.local` fica fora do repositório.
+
+Arquivos principais alterados: `.gitignore`, `.github/workflows/windows.yml`, `apps/desktop/.env.example`, `src/auth*.ts`, `src/account.tsx`, `src/panels.tsx`, `src-tauri/build.rs`, `src-tauri/src/{auth_store,local_ai,visual_events,main,challenges,learning}.rs`, `tauri.conf.json`, `ai/visual_events.py`, `scripts/{stage-llama-runtime,stage-visual-detector,notices.py}`, `NOTICES.txt`, testes de UI/visão/RLS e `docs/CONFIGURACAO_EXTERNA.md`.
+
+Testes desta revisão: Rust 19 aprovados + visão Rust 4 aprovados, 1 vídeo ignorado; Clippy `-D warnings` aprovado; Python 4 aprovados; Vitest 13 e Node 6 aprovados; ESLint, TypeScript e Vite aprovados. Teste isolado Playwright/Edge de entrada, despacho OAuth, avisos/cooldown, visitante e abertura/cancelamento da arena 3D aprovado após correção da fixture `challenge_history`. O teste usa respostas simuladas e não demonstra OAuth real nem captura. Build Tauri/NSIS Windows x64 concluído em `artifacts/testing-2027-01-01/CLUTCH_0.2.0-alpha.1_x64-setup.exe` (68.336.225 bytes). O executável portátil iniciou e permaneceu ativo por nove segundos; CLUTCH usou 29.958.144 bytes de working set e seis processos WebView novos somaram 349.061.120 bytes, total 379.019.264 bytes. Não houve medição de FPS ou GPU com Fortnite. `npm audit --audit-level=high` retornou 0 vulnerabilidades. O warning de chunks Vite acima de 500 kB permanece. A sintaxe das migrations PostgreSQL foi analisada anteriormente, mas não foram executadas no projeto remoto.
+
+Bloqueios externos: migrations Supabase 002–005 ainda não aplicadas/testadas com duas contas; templates de e-mail com `{{ .Token }}` pendentes; Google/Discord ainda não concluíram login humano; link de e-mail rastreado pelo Brevo abriu página vazia; captura/anti-cheat/FPS e visão carecem de gameplay autorizada e dados anotados. Módulos de equipe, sincronização automática, ranking competitivo verificado, avaliação abrangente de HUD e áudio ainda incompletos. O Qwen quantizado é download opcional; não está no instalador. FFmpeg continua sendo instalado via WinGet com consentimento quando ausente, sem validação em máquina limpa. Não afirmar prontidão 1.0.
+
+Consulte `docs/CONFIGURACAO_EXTERNA.md` para as configurações manuais e `NEXT_TASKS.md` para retomada. As notas históricas abaixo preservam o progresso anterior, mas valores e estados mencionados nelas podem estar desatualizados.
 
 Objetivo: 1.0 funcional. Versão atual: `0.2.0-alpha.1` experimental. Compilação não valida gameplay. Nenhuma release foi publicada. `git remote -v` está vazio.
 

@@ -5,10 +5,10 @@ when the supplied visual marker is actually present in the decoded video.
 """
 import argparse
 import json
+import math
 from pathlib import Path
 
 import cv2
-import numpy as np
 
 
 KINDS = {"elimination", "death", "victory", "storm", "inventory", "shield", "health"}
@@ -74,7 +74,7 @@ def detect(video: Path, folder: Path, sample_hz: int = 4):
             for kind, name, template, threshold in templates:
                 key = (kind, name)
                 score = float(cv2.minMaxLoc(cv2.matchTemplate(gray, template, cv2.TM_CCOEFF_NORMED))[1])
-                if not np.isfinite(score) or score < threshold:
+                if not math.isfinite(score) or score < threshold:
                     pending.pop(key, None)
                     misses[key] = misses.get(key, 0) + 1
                     if misses[key] >= 2:

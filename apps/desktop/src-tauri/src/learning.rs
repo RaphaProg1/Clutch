@@ -175,12 +175,12 @@ pub fn forget_match(state: State<Shared>, id: i64) -> Res<()> {
 }
 #[derive(Deserialize)]
 pub struct Practice {
-    mode: String,
-    peripheral: String,
-    hits: i64,
-    shots: i64,
-    elapsed_ms: i64,
-    settings: String,
+    pub(crate) mode: String,
+    pub(crate) peripheral: String,
+    pub(crate) hits: i64,
+    pub(crate) shots: i64,
+    pub(crate) elapsed_ms: i64,
+    pub(crate) settings: String,
 }
 pub(crate) fn practice_mode(mode: &str) -> bool {
     matches!(
@@ -202,16 +202,7 @@ pub fn save_practice(state: State<Shared>, data: Practice) -> Res<()> {
     }
     let mut a = state.lock().unwrap();
     a.db.0.execute("INSERT INTO practice(created,mode,peripheral,hits,shots,elapsed_ms,settings) VALUES(?,?,?,?,?,?,?)",params![now(),data.mode,data.peripheral,data.hits,data.shots,data.elapsed_ms,data.settings]).map_err(db_err)?;
-    crate::challenges::complete_for_practice(
-        &a.db.0,
-        a.db.0.last_insert_rowid(),
-        &data.mode,
-        &data.peripheral,
-        data.hits,
-        data.shots,
-        data.elapsed_ms,
-        &data.settings,
-    )?;
+    crate::challenges::complete_for_practice(&a.db.0, a.db.0.last_insert_rowid(), &data)?;
     a.note("practice");
     Ok(())
 }

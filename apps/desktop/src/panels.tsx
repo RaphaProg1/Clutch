@@ -424,7 +424,7 @@ export function Player({
         )}
       </p>
       {clip.events.map((e) => (
-        <div className="signal" key={e.ms}>
+        <div className="signal" key={`${e.ms}-${e.kind}`}>
           <button
             onClick={() => {
               if (ref.current) ref.current.currentTime = e.ms / 1000;
@@ -449,6 +449,7 @@ export function Player({
                   await invoke("review", {
                     id: row.id,
                     ms: e.ms,
+                    kind: e.kind,
                     score: e.review === x ? 0 : x,
                   });
                   update({
@@ -502,7 +503,7 @@ export function Player({
           <button disabled={!crop || !!anchor || crop.width<12 || crop.height<12 || crop.width>320 || crop.height>240} onClick={() => {
             if (!crop) return;
             run(async () => {
-              await invoke("ai_visual_create_template",{id:row.id,ms:frameMs,...crop,kind:visualKind});
+              await invoke("ai_visual_create_template",{data:{id:row.id,ms:frameMs,...crop,kind:visualKind}});
               setTemplates(await invoke("ai_visual_templates"));
               setCropping(false);
               notify(t("Marcador visual criado.","Visual marker created."));
@@ -512,6 +513,7 @@ export function Player({
         </div>
       </div>}
       <p>{t(`Marcadores locais: ${templates.length}. Use um recorte do HUD PNG na escala de análise 640×360. Detecções exigem duas amostras consecutivas e devem ser confirmadas; elas não medem habilidade.`, `Local markers: ${templates.length}. Use a PNG HUD crop at the 640×360 analysis scale. Detections require two consecutive samples and must be confirmed; they do not measure skill.`)}</p>
+      {templates.map((marker) => <div className="row" key={marker.file}><span>{labels(t)[marker.kind] ?? marker.kind} · {marker.file}</span><button onClick={() => { if (!window.confirm(t("Remover este marcador local? Os eventos já revisados permanecem no histórico.","Remove this local marker? Previously reviewed events remain in history."))) return; run(async () => { await invoke("ai_visual_remove_template",{file:marker.file}); setTemplates(await invoke("ai_visual_templates")); }); }}>{t("Remover", "Remove")}</button></div>)}
       <button
         onClick={() =>
           run(async () => {

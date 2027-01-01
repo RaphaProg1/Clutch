@@ -3,6 +3,8 @@ node_modules/
 dist/
 **/gen/schemas/
 .env*
+!.env.example
+!**/.env.example
 *.key
 *.pem
 *.pfx

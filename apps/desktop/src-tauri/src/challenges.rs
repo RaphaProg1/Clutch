@@ -66,24 +66,19 @@ fn waypoints(settings: &str) -> i64 {
 pub fn complete_for_practice(
     db: &Connection,
     practice_id: i64,
-    mode: &str,
-    peripheral: &str,
-    hits: i64,
-    shots: i64,
-    elapsed: i64,
-    settings: &str,
+    data: &crate::learning::Practice,
 ) -> Res<()> {
-    if elapsed < 30000 {
+    if data.elapsed_ms < 30000 {
         return Ok(());
     }
-    let score = if mode == "movement" {
-        waypoints(settings)
-    } else if shots >= 10 {
-        100 * hits / shots
+    let score = if data.mode == "movement" {
+        waypoints(&data.settings)
+    } else if data.shots >= 10 {
+        100 * data.hits / data.shots
     } else {
         0
     };
-    db.execute("UPDATE challenges SET completed=?,completed_practice=? WHERE completed IS NULL AND drill=? AND peripheral=? AND target<=? AND (baseline IS NULL OR baseline<?)",params![now(),practice_id,mode,peripheral,score,practice_id]).map_err(db_err)?;
+    db.execute("UPDATE challenges SET completed=?,completed_practice=? WHERE completed IS NULL AND drill=? AND peripheral=? AND target<=? AND (baseline IS NULL OR baseline<?)",params![now(),practice_id,data.mode,data.peripheral,score,practice_id]).map_err(db_err)?;
     Ok(())
 }
 #[tauri::command]
@@ -102,7 +97,15 @@ mod tests {
         let db = crate::store::Db::open(&dir.path().join("db")).unwrap();
         db.0.execute_batch("INSERT INTO practice(id,created,mode,peripheral,hits,shots,elapsed_ms,settings) VALUES(2,1,'flick','mouse',7,10,30000,'{}'),(3,2,'flick','mouse',8,10,30000,'{}');").unwrap();
         db.0.execute("INSERT INTO challenges(created,mode,peripheral,category,drill,target,baseline) VALUES(1,'BR Solo','mouse','aim','flick',70,2)",[]).unwrap();
-        complete_for_practice(&db.0, 2, "flick", "mouse", 8, 10, 30000, "{}").unwrap();
+        let data = crate::learning::Practice {
+            mode: "flick".into(),
+            peripheral: "mouse".into(),
+            hits: 8,
+            shots: 10,
+            elapsed_ms: 30000,
+            settings: "{}".into(),
+        };
+        complete_for_practice(&db.0, 2, &data).unwrap();
         let n: i64 =
             db.0.query_row(
                 "SELECT count(*) FROM challenges WHERE completed IS NOT NULL",
@@ -111,7 +114,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(n, 0);
-        complete_for_practice(&db.0, 3, "flick", "mouse", 8, 10, 30000, "{}").unwrap();
+        complete_for_practice(&db.0, 3, &data).unwrap();
         let n: i64 =
             db.0.query_row(
                 "SELECT count(*) FROM challenges WHERE completed IS NOT NULL",

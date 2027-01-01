@@ -114,6 +114,11 @@ fn download_model(app: &AppHandle) -> Res<()> {
         return Ok(());
     }
     fs::create_dir_all(path.parent().ok_or("folder")?).map_err(|_| "folder")?;
+    if !windows::disk(path.parent().ok_or("folder")?)
+        .is_some_and(|(free, _)| free > MODEL_BYTES + 1_000_000_000)
+    {
+        return Err("space".into());
+    }
     let partial = path.with_extension("partial");
     let result = (|| -> Res<()> {
         let client = reqwest::blocking::Client::builder()
@@ -351,7 +356,7 @@ fn run_inference(
         .stdin
         .take()
         .ok_or("model_runtime")?
-        .write_all(format!("{prompt}\n").as_bytes())
+        .write_all(format!("{}\n", prompt.replace(['\n', '\r'], " | ")).as_bytes())
         .map_err(|_| "model_runtime")?;
     let start = Instant::now();
     loop {

@@ -5,6 +5,8 @@ import {
   callbackCode,
   pendingValid,
   PUBLIC_URL,
+  PUBLIC_KEY,
+  SUPABASE_CONFIGURED,
   CALLBACK,
 } from "./auth-policy";
 export const secure = {
@@ -15,7 +17,7 @@ export const secure = {
 };
 export const supabase = createClient(
   PUBLIC_URL,
-  "sb_publishable_P9bJc6k739ej3_gKvBpYcw_mz0Tk_Ru",
+  PUBLIC_KEY,
   {
     auth: {
       storage: secure,
@@ -61,14 +63,19 @@ export async function handleCallback(raw: string) {
   }
 }
 export async function listenAuth(report: (message: string) => void) {
+  const seen = new Set<string>();
   const process = (urls: string[]) => {
-    for (const raw of urls)
+    for (const raw of urls) {
+      if (seen.has(raw)) continue;
+      seen.add(raw);
+      window.setTimeout(() => seen.delete(raw), 15 * 60 * 1000);
       void handleCallback(raw)
         .then(() => report("auth_ok"))
         .catch((error) => report(
           error instanceof Error && ["auth_busy", "auth_expired", "auth_verifier", "auth_exchange", "auth_denied"].includes(error.message)
             ? error.message : "auth_callback",
         ));
+    }
   };
   const off = await onOpenUrl(process);
   try {
@@ -81,6 +88,7 @@ export async function listenAuth(report: (message: string) => void) {
   }
 }
 export async function oauth(provider: "google" | "discord") {
+  if (!SUPABASE_CONFIGURED) throw Error("auth_config");
   await prepareCallback();
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider,
