@@ -28,7 +28,7 @@ fn path(app: &tauri::AppHandle, key: &str) -> Res<PathBuf> {
         .app_local_data_dir()
         .map_err(|_| "auth_storage")?
         .join("auth");
-    fs::create_dir_all(&dir).map_err(|_| "auth_storage")?;
+    fs::create_dir_all(&dir).map_err(|e| format!("auth_storage_dir:{}", e.raw_os_error().unwrap_or(0)))?;
     Ok(dir.join(format!("{key}.dpapi")))
 }
 fn protect(input: &[u8], encrypt: bool) -> Res<Vec<u8>> {
@@ -66,7 +66,7 @@ fn protect(input: &[u8], encrypt: bool) -> Res<Vec<u8>> {
             )
         };
         if ok == 0 {
-            return Err("auth_storage".into());
+            return Err(format!("auth_storage_dpapi:{}", std::io::Error::last_os_error().raw_os_error().unwrap_or(0)).into());
         }
         let bytes = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
         // Zero the native decrypted buffer before releasing it.
@@ -94,7 +94,7 @@ fn replace_private_file(from: &Path, to: &Path) -> Res<()> {
         )
     };
     if ok == 0 {
-        Err("auth_storage".into())
+        Err(format!("auth_storage_replace:{}", std::io::Error::last_os_error().raw_os_error().unwrap_or(0)).into())
     } else {
         Ok(())
     }
@@ -122,10 +122,12 @@ pub fn auth_write(app: tauri::AppHandle, key: String, value: Option<String>) -> 
     if let Some(value) = value {
         let data = protect(value.as_bytes(), true)?;
         let tmp = p.with_extension("tmp");
-        let mut f = fs::File::create(&tmp).map_err(|_| "auth_storage")?;
+        let mut f = fs::File::create(&tmp).map_err(|e| format!("auth_storage_create:{}", e.raw_os_error().unwrap_or(0)))?;
         f.write_all(&data)
             .and_then(|_| f.sync_all())
-            .map_err(|_| "auth_storage")?;
+            .map_err(|e| format!("auth_storage_write:{}", e.raw_os_error().unwrap_or(0)))?;
+        // Close the temporary file before asking Windows to rename it.
+        drop(f);
         if let Err(error) = replace_private_file(&tmp, &p) {
             let _ = fs::remove_file(&tmp);
             return Err(error);
