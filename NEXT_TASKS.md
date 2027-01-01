@@ -3,7 +3,7 @@
 ## Retomada do checkpoint de 01/01/2027
 
 1. Conferir `git status` em `feat/video-marker-editor`, sem resetar ou sobrescrever mudanças do usuário. O código próprio da branch foi revisado. Não publicar release nem fazer push automaticamente.
-2. Instalador e portátil atualizados em `artifacts/testing-2027-01-01`; o portátil iniciou por nove segundos. Conferir o ZIP de código e `SHA256SUMS.txt` antes de compartilhar. O teste de inicialização não cobre os fluxos internos. Manter a versão 0.2.0-alpha.1 até existir validação das funções principais.
+2. Instalador, portátil, ZIP de código e `SHA256SUMS.txt` verificados em `artifacts/testing-2027-01-01`; o portátil iniciou por nove segundos. O teste de inicialização não cobre os fluxos internos. Manter a versão 0.2.0-alpha.1 até existir validação das funções principais.
 3. Configurar migrations 002–005 em projeto de teste e depois no Supabase principal, sem repetir 001. Rodar `apps/desktop/tests/remote-rls-smoke.mjs` com duas contas descartáveis e credenciais somente no ambiente. Seguir `docs/CONFIGURACAO_EXTERNA.md`.
 4. Verificar os três templates OTP, URLs de callback e rastreamento Brevo; retestar Google/Discord com consentimento humano e registrar apenas código de erro categorizado, jamais token ou link. A abertura do protocolo `clutch://` sozinha não valida OAuth.
 5. Capturar partidas reais autorizadas para criar/validar templates HUD; medir falsos positivos, precisão e impacto FPS no hardware de referência. Completar análise de HUD, reconhecimento de erros, áudio, sincronização automática, equipes, ranking confiável e atualização assinada. Sem esses itens, 1.0 continua incompleta.
