@@ -90,7 +90,10 @@ export async function listenAuth(report: (message: string) => void) {
 export async function oauth(provider: "google" | "discord") {
   if (!SUPABASE_CONFIGURED) throw Error("auth_config");
   try { await invoke("register_auth_protocol"); } catch { throw Error("auth_protocol"); }
-  try { await secure.setItem("clutch-auth-pending", String(Date.now())); } catch { throw Error("auth_storage"); }
+  try { await secure.setItem("clutch-auth-pending", String(Date.now())); } catch (cause) {
+    const code = cause instanceof Error ? cause.message : String(cause);
+    throw Error(/^auth_storage_(dir|create|write|replace|dpapi):\d+$/.test(code) ? code : "auth_storage");
+  }
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider,
     options: { redirectTo: CALLBACK, skipBrowserRedirect: true },
