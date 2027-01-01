@@ -33,6 +33,7 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
     ),
     [seconds, left] = useState(0);
   const [deletion, setDeletion] = useState("");
+  const [mode, setMode] = useState<"login" | "signup" | "recovery">("login");
   const lock = useRef(false);
   const label = (pt: string, en: string) => t(pt, en);
   useEffect(() => {
@@ -127,6 +128,9 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
     } catch (failure) {
       const code = failure instanceof Error ? failure.message : String(failure);
       const oauthMessage: Record<string, [string, string]> = {
+        auth_config: ["Configuração online ausente (auth_config).", "Online configuration missing (auth_config)."],
+        auth_storage: ["Armazenamento seguro indisponível (auth_storage).", "Secure storage unavailable (auth_storage)."],
+        auth_oauth_url: ["URL OAuth rejeitada pela validação local (auth_oauth_url).", "OAuth URL rejected by local validation (auth_oauth_url)."],
         auth_protocol: ["Não foi possível registrar o retorno ao CLUTCH.", "Could not register the CLUTCH callback."],
         auth_browser: ["Não foi possível abrir o navegador padrão.", "Could not open the default browser."],
         auth_callback: ["A URL de autorização foi rejeitada pelo aplicativo.", "The app rejected the authorization URL."],
@@ -218,9 +222,9 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
       </section>
     );
   return (
-    <section className="panel options">
+    <section className={welcome ? "panel options auth-entry" : "panel options"}>
       <h2>
-        {welcome ? label("Bem-vindo ao CLUTCH", "Welcome to CLUTCH") : user
+        {welcome ? mode === "signup" ? label("Crie sua conta", "Create your account") : mode === "recovery" ? label("Recupere sua senha", "Reset your password") : label("Entre na sua conta", "Sign in to your account") : user
           ? label("Sua conta", "Your account")
           : label("Conta opcional", "Optional account")}
       </h2>
@@ -376,10 +380,12 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
         </>
       ) : (
         <>
+          {welcome && <div className="auth-tabs"><button type="button" aria-pressed={mode === "login"} onClick={() => setMode("login")}>{label("Entrar", "Sign in")}</button><button type="button" aria-pressed={mode === "signup"} onClick={() => setMode("signup")}>{label("Criar conta", "Create account")}</button></div>}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               void action(async () => {
+                if (welcome && mode !== "login") { await sendMail(mode, true); return; }
                 const { error } = await supabase.auth.signInWithPassword({
                   email,
                   password,
@@ -391,19 +397,21 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
           >
             <fieldset disabled={busy || !SUPABASE_CONFIGURED}>
               {emailInput}
-              <label>
+              {(!welcome || mode !== "recovery") && <label>
                 {label("Senha", "Password")}
                 <input
                   type="password"
-                  autoComplete="current-password"
+                  autoComplete={mode === "signup" ? "new-password" : "current-password"}
                   minLength={8}
                   maxLength={128}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
-              </label>
-              <button className="primary">{label("Entrar", "Sign in")}</button>
+              </label>}
+              <button className="primary" disabled={welcome && mode !== "login" && seconds > 0}>{welcome && mode === "signup" ? label("Criar conta", "Create account") : welcome && mode === "recovery" ? label("Enviar código", "Send code") : label("Entrar", "Sign in")}</button>
+              {welcome && <button type="button" className="auth-text" onClick={() => setMode(mode === "recovery" ? "login" : "recovery")}>{mode === "recovery" ? label("Voltar ao login", "Back to sign in") : label("Esqueci minha senha", "Forgot password")}</button>}
+              {!welcome && <>
               <button
                 type="button"
                 disabled={
@@ -419,10 +427,11 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
                 onClick={() => void action(() => sendMail("recovery"))}
               >
                 {label("Recuperar senha", "Reset password")}
-              </button>
+              </button></>}
             </fieldset>
           </form>
-          <div className="row">
+          <div className="auth-separator">{label("ou continue com", "or continue with")}</div>
+          <div className="row auth-providers">
             <button
               className="provider google-provider"
               disabled={busy || !SUPABASE_CONFIGURED}
@@ -463,7 +472,7 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
             : label("Reenviar e-mail", "Resend email")}
         </button>
       </div>}
-      {((!user && kind !== "email_change") || (user && kind === "email_change")) && (
+      {(!welcome || requested) && ((!user && kind !== "email_change") || (user && kind === "email_change")) && (
         <form onSubmit={(e) => { e.preventDefault(); void action(async () => {
           if (kind === "recovery") localStorage.setItem("clutch-recovery", "1");
           const { error } = await supabase.auth.verifyOtp({ email, token: otp, type: kind === "signup" ? "email" : kind });
@@ -481,12 +490,12 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
           </fieldset>
         </form>
       )}
-      <p>
+      {(!welcome || requested) && <p>
         {label(
           "Você pode corrigir o endereço no campo acima. O prazo de reenvio também vale após a correção.",
           "You can correct the address in the field above. The resend timer also applies after correction.",
         )}
-      </p>
+      </p>}
     </section>
   );
 }
