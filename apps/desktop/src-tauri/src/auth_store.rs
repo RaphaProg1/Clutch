@@ -14,10 +14,24 @@ use windows_sys::Win32::Storage::FileSystem::{
 use windows_sys::Win32::{Foundation::LocalFree, Security::Cryptography::*};
 static ACCESS: Mutex<()> = Mutex::new(());
 fn valid_key(key: &str) -> bool {
-    matches!(
+    if matches!(
         key,
-        "clutch-auth" | "clutch-auth-code-verifier" | "clutch-auth-user" | "clutch-auth-pending"
-    )
+        "clutch-auth"
+            | "clutch-auth-code-verifier"
+            | "clutch-auth-flows-code-verifier"
+            | "clutch-auth-user"
+            | "clutch-auth-pending"
+    ) {
+        return true;
+    }
+    key.strip_prefix("clutch-auth-flow-")
+        .and_then(|part| part.strip_suffix("-code-verifier"))
+        .is_some_and(|flow| {
+            (8..=64).contains(&flow.len())
+                && flow
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+        })
 }
 fn path(app: &tauri::AppHandle, key: &str) -> Res<PathBuf> {
     if !valid_key(key) {
@@ -28,7 +42,8 @@ fn path(app: &tauri::AppHandle, key: &str) -> Res<PathBuf> {
         .app_local_data_dir()
         .map_err(|_| "auth_storage")?
         .join("auth");
-    fs::create_dir_all(&dir).map_err(|e| format!("auth_storage_dir:{}", e.raw_os_error().unwrap_or(0)))?;
+    fs::create_dir_all(&dir)
+        .map_err(|e| format!("auth_storage_dir:{}", e.raw_os_error().unwrap_or(0)))?;
     Ok(dir.join(format!("{key}.dpapi")))
 }
 fn protect(input: &[u8], encrypt: bool) -> Res<Vec<u8>> {
@@ -66,7 +81,10 @@ fn protect(input: &[u8], encrypt: bool) -> Res<Vec<u8>> {
             )
         };
         if ok == 0 {
-            return Err(format!("auth_storage_dpapi:{}", std::io::Error::last_os_error().raw_os_error().unwrap_or(0)).into());
+            return Err(format!(
+                "auth_storage_dpapi:{}",
+                std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
+            ));
         }
         let bytes = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
         // Zero the native decrypted buffer before releasing it.
@@ -94,7 +112,10 @@ fn replace_private_file(from: &Path, to: &Path) -> Res<()> {
         )
     };
     if ok == 0 {
-        Err(format!("auth_storage_replace:{}", std::io::Error::last_os_error().raw_os_error().unwrap_or(0)).into())
+        Err(format!(
+            "auth_storage_replace:{}",
+            std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
+        ))
     } else {
         Ok(())
     }
@@ -103,10 +124,13 @@ fn replace_private_file(from: &Path, to: &Path) -> Res<()> {
 pub fn auth_read(app: tauri::AppHandle, key: String) -> Res<Option<String>> {
     let _lock = ACCESS.lock().map_err(|_| "auth_storage")?;
     let p = path(&app, &key)?;
+    read_private_file(&p)
+}
+fn read_private_file(p: &Path) -> Res<Option<String>> {
     if !p.exists() {
         return Ok(None);
     }
-    let metadata = fs::metadata(&p).map_err(|_| "auth_storage")?;
+    let metadata = fs::metadata(p).map_err(|_| "auth_storage")?;
     if metadata.len() > 262144 {
         return Err("auth_storage".into());
     }
@@ -119,16 +143,20 @@ pub fn auth_read(app: tauri::AppHandle, key: String) -> Res<Option<String>> {
 pub fn auth_write(app: tauri::AppHandle, key: String, value: Option<String>) -> Res<()> {
     let _lock = ACCESS.lock().map_err(|_| "auth_storage")?;
     let p = path(&app, &key)?;
+    write_private_file(&p, value.as_deref())
+}
+fn write_private_file(p: &Path, value: Option<&str>) -> Res<()> {
     if let Some(value) = value {
         let data = protect(value.as_bytes(), true)?;
         let tmp = p.with_extension("tmp");
-        let mut f = fs::File::create(&tmp).map_err(|e| format!("auth_storage_create:{}", e.raw_os_error().unwrap_or(0)))?;
+        let mut f = fs::File::create(&tmp)
+            .map_err(|e| format!("auth_storage_create:{}", e.raw_os_error().unwrap_or(0)))?;
         f.write_all(&data)
             .and_then(|_| f.sync_all())
             .map_err(|e| format!("auth_storage_write:{}", e.raw_os_error().unwrap_or(0)))?;
         // Close the temporary file before asking Windows to rename it.
         drop(f);
-        if let Err(error) = replace_private_file(&tmp, &p) {
+        if let Err(error) = replace_private_file(&tmp, p) {
             let _ = fs::remove_file(&tmp);
             return Err(error);
         }
@@ -194,7 +222,38 @@ mod tests {
     fn restrict_keys() {
         assert!(!valid_key("../secret"));
         assert!(valid_key("clutch-auth-code-verifier"));
+        assert!(valid_key("clutch-auth-flows-code-verifier"));
+        assert!(valid_key(
+            "clutch-auth-flow-0123456789abcdef0123456789abcdef-code-verifier"
+        ));
+        assert!(!valid_key("clutch-auth-flow-short-code-verifier"));
+        assert!(!valid_key(
+            "clutch-auth-flow-01234567/../../secret-code-verifier"
+        ));
+        assert!(!valid_key("clutch-auth-flow-01234567.code-verifier"));
         assert!(!valid_key("token.txt"));
+    }
+    #[test]
+    fn secure_file_lifecycle_for_pkce_slot() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = "clutch-auth-flow-0123456789abcdef0123456789abcdef-code-verifier";
+        assert!(valid_key(key));
+        let file = dir.path().join(format!("{key}.dpapi"));
+        assert_eq!(read_private_file(&file).unwrap(), None);
+        write_private_file(&file, Some("first verifier")).unwrap();
+        assert_ne!(fs::read(&file).unwrap(), b"first verifier");
+        assert_eq!(
+            read_private_file(&file).unwrap().as_deref(),
+            Some("first verifier")
+        );
+        write_private_file(&file, Some("replacement verifier")).unwrap();
+        assert_eq!(
+            read_private_file(&file).unwrap().as_deref(),
+            Some("replacement verifier")
+        );
+        assert!(!file.with_extension("tmp").exists());
+        write_private_file(&file, None).unwrap();
+        assert_eq!(read_private_file(&file).unwrap(), None);
     }
     #[test]
     fn oauth_url_rejects_duplicate_security_parameters() {
