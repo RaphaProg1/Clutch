@@ -93,7 +93,7 @@ export async function oauth(provider: "google" | "discord") {
   try { await secure.setItem("clutch-auth-pending", String(Date.now())); } catch (cause) {
     const code = cause instanceof Error ? cause.message : String(cause);
     console.error("[CLUTCH] Pending auth storage failure:", code.replace(/[^a-zA-Z0-9_ :.-]/g, "?").slice(0, 180));
-    throw Error(/^auth_storage_(dir|create|write|replace|dpapi):\d+$/.test(code) ? code : "auth_storage");
+    throw Error("auth_storage_detail:" + code.replace(/[^a-zA-Z0-9_ :.-]/g, "?").slice(0, 180));
   }
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider,
