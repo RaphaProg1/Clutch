@@ -2,7 +2,7 @@
 
 ## Retomada após correção OAuth
 
-1. O commit `f22ba58` corrigiu a lista de chaves DPAPI do SDK PKCE. Google e Discord foram concluídos pelo usuário no executável sem bundle. O onboarding do commit `7c481f8` foi compilado em `D:\CLUTCH\target\release\clutch.exe`; testar com conta que ainda não tenha `clutch_onboarding_v1` em `auth.user_metadata`, confirmar as quatro respostas, salvar, fechar/reabrir e conferir entrada direta no dashboard. O teste humano foi solicitado e a resposta está pendente. Não usar tokens ou links em ferramentas.
+1. O commit `f22ba58` corrigiu a lista de chaves DPAPI do SDK PKCE. Google e Discord foram concluídos pelo usuário no executável sem bundle. O onboarding do commit `7c481f8` foi compilado em `D:\CLUTCH\target\release\clutch.exe`; o usuário confirmou que a tela apareceu, salvou as respostas e que a conta reabriu direto no dashboard. Não usar tokens ou links em ferramentas.
 2. Os dois commits foram enviados a `origin/feat/video-marker-editor` e o PR #2 foi atualizado sem merge. O teste `apps/desktop/tests/onboarding-ui.mjs` usa fixture e não substitui teste remoto. Se o teste humano revelar erro, corrigir na mesma branch e atualizar o PR.
 3. Usar `RUSTUP_HOME=D:\DevStorage\User\.rustup`, `CARGO_TARGET_DIR=D:\CLUTCH\target`, cache npm em `D:\DevStorage\npm-cache`. Conferir C/D antes de builds e não usar `%LOCALAPPDATA%\clutch-build-alpha`.
 4. Testar e-mail/OTP, persistência/renovação de sessão e migrations 002–005 num projeto de teste com duas contas. Não reaplicar 001, não alterar o Supabase principal sem evidência, não criar instalador rotulado 1.0 antes dos recursos essenciais.
