@@ -1,6 +1,6 @@
 # CLUTCH · Desenvolvimento experimental
 
-A versão atual é 0.2.0-alpha.1, com funções parciais de várias etapas. Consulte [estado verificado](IMPLEMENTATION_STATUS.md), [configuração externa](docs/CONFIGURACAO_EXTERNA.md), [conta e e-mails](docs/AUTHENTICATION.md), [modelos locais](docs/MODELOS.md) e [retomada](NEXT_TASKS.md). Não é Release 1.0. Os artefatos desta revisão ficam em `artifacts/testing-2027-01-01/` quando gerados.
+A versão atual é 0.2.0-alpha.1, com funções parciais de várias etapas. Consulte [estado verificado](IMPLEMENTATION_STATUS.md), [configuração externa](docs/CONFIGURACAO_EXTERNA.md), [conta e e-mails](docs/AUTHENTICATION.md), [modelos locais](docs/MODELOS.md) e [retomada](NEXT_TASKS.md). Não é Release 1.0. Os artefatos desta revisão ficam em `artifacts/testing-2027-01-01-final/`.
 
 # Base Alpha 0.1
 
@@ -20,7 +20,7 @@ Na página **Gravações**, também é possível selecionar um MP4 local autoriz
 4. Com o cliente do jogo aberto e visível, clique em **Preparar gravação**, selecione a janela, autorize e inicie. Minimize o CLUTCH para jogar. **Pausar** finaliza o trecho, **Retomar** cria outro na mesma sessão e **Encerrar** fecha a sessão. Fechar o CLUTCH também encerra a captura. Não há atalhos globais.
 5. Feche o Fortnite e mantenha o CLUTCH aberto para processar a fila. Em **Gravações**, abra o vídeo e clique nos horários para conferir os sinais. Use os controles de confirmação ou rejeição para revisar cada marcador. Rejeitados saem do total e continuam auditáveis. A exportação JSON fica em Configurações. A lixeira no histórico exclui vídeo e registro após confirmação.
 
-O registro de sessão é manual. Uma sessão pode conter várias partidas ou nenhuma. A análise básica detecta tela escura persistente e mudança visual brusca. Há detecção adicional por comparação de marcadores HUD criados pelo usuário a partir de um quadro pausado; os eventos exigem revisão. Sem templates licenciados e dados de validação, o aplicativo não infere eliminações, resultados, decisões ou habilidade de forma confiável. O treino 3D, o chat local opcional via Qwen3/llama.cpp, os desafios e o backup manual já têm implementação, mas ainda carecem de validação em uso real. Veja [limitações e validação](docs/VALIDACAO.md).
+O registro de sessão é manual. Uma sessão pode conter várias partidas ou nenhuma. A análise básica detecta tela escura persistente e mudança visual brusca. Quando existem templates HUD criados pelo usuário a partir de um quadro pausado, a fila de pós-processamento executa também a comparação visual automaticamente; os eventos exigem revisão. A varredura manual continua disponível para vídeos antigos. Sem templates licenciados e dados de validação, o aplicativo não infere eliminações, resultados, decisões ou habilidade de forma confiável. O treino 3D, o chat local opcional via Qwen3/llama.cpp, os desafios e o backup manual já têm implementação, mas ainda carecem de validação em uso real. Veja [limitações e validação](docs/VALIDACAO.md).
 
 ## Compilação no Windows
 

@@ -203,7 +203,7 @@ impl App {
         Ok(())
     }
 }
-fn worker(state: Shared) {
+fn worker(app: tauri::AppHandle, state: Shared) {
     while windows::game().running {
         thread::sleep(Duration::from_secs(1));
     }
@@ -237,16 +237,28 @@ fn worker(state: Shared) {
         if windows::game().running {
             continue;
         }
-        if let Err(e) = scan(&state, tools.as_ref().unwrap(), next) {
-            let mut a = state.lock().unwrap();
-            a.scanning = None;
-            let deferred = e == "deferred";
-            let _ =
-                a.db.status(next, if deferred { "pending" } else { "failed" });
-            if !deferred {
-                a.warn(&e)
-            } else {
-                a.note("deferred")
+        match scan(&state, tools.as_ref().unwrap(), next) {
+            Ok(()) => {
+                if let Err(e) = visual_events::scan_after_completion(&app, &state, next) {
+                    let mut a = state.lock().unwrap();
+                    if e == "deferred" {
+                        a.note("deferred");
+                    } else {
+                        a.warn(&e);
+                    }
+                }
+            }
+            Err(e) => {
+                let mut a = state.lock().unwrap();
+                a.scanning = None;
+                let deferred = e == "deferred";
+                let _ =
+                    a.db.status(next, if deferred { "pending" } else { "failed" });
+                if !deferred {
+                    a.warn(&e)
+                } else {
+                    a.note("deferred")
+                }
             }
         }
     }
@@ -650,7 +662,8 @@ fn main() {
                 version: 1,
             }));
             app.manage(state.clone());
-            thread::spawn(move || worker(state));
+            let handle = app.handle().clone();
+            thread::spawn(move || worker(handle, state));
             Ok(())
         })
         .on_window_event(|w, e| {

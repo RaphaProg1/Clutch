@@ -261,17 +261,32 @@ fn create_template(app: &AppHandle, state: &Shared, data: &TemplateCropInput) ->
 }
 #[tauri::command]
 pub async fn ai_visual_scan(app: AppHandle, state: State<'_, Shared>, id: i64) -> Res<usize> {
+    let shared = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        scan_after_completion(&app, &shared, id)?.ok_or_else(|| "visual_templates".into())
+    })
+    .await
+    .map_err(|_| "visual_scan".to_string())?
+}
+pub fn scan_after_completion(app: &AppHandle, state: &Shared, id: i64) -> Res<Option<usize>> {
     if windows::game().running {
         return Err("deferred".into());
     }
-    let root = directory(&app)?;
+    let root = directory(app)?;
     if read_manifest(&root)?.is_empty() {
-        return Err("visual_templates".into());
+        return Ok(None);
     }
-    let shared = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || scan(&app, &shared, &root, id))
-        .await
-        .map_err(|_| "visual_scan".to_string())?
+    {
+        let mut a = state.lock().unwrap();
+        if a.scanning.is_some() || a.busy() {
+            return Err("busy".into());
+        }
+        a.scanning = Some(id);
+        a.note("visual_scan_started");
+    }
+    let result = scan(app, state, &root, id);
+    state.lock().unwrap().scanning = None;
+    result.map(Some)
 }
 fn scan(app: &AppHandle, state: &Shared, root: &Path, id: i64) -> Res<usize> {
     let (path, duration) = {
