@@ -51,6 +51,9 @@ import "@fontsource/barlow-condensed/latin-800-italic.css";
 import "@fontsource/barlow-condensed/latin-800.css";
 import "./style.css";
 import { Account } from "./account";
+import type { User } from "@supabase/supabase-js";
+import { Onboarding } from "./onboarding";
+import { needsOnboarding } from "./onboarding-policy";
 import { listenAuth, supabase } from "./auth";
 const Journal = lazy(() => import("./journal").then((module) => ({ default: module.Journal })));
 const Loadout = lazy(() => import("./loadout").then((module) => ({ default: module.Loadout })));
@@ -60,7 +63,8 @@ const Training = lazy(() =>
 );
 
 function App() {
-  const [entry, setEntry] = useState<"loading" | "welcome" | "ready">("loading");
+  const [entry, setEntry] = useState<"loading" | "welcome" | "onboarding" | "ready">("loading");
+  const [onboardingUser, setOnboardingUser] = useState<User | null>(null);
   const [authenticated, setAuthenticated] = useState(false);
   const [s, set] = useState<Snapshot>();
   const [rows, list] = useState<RecordRow[]>([]);
@@ -76,16 +80,27 @@ function App() {
   const [consent, allow] = useState(false);
   const [points, samples] = useState<Sample[]>([]);
   const [clip, watch] = useState<Clip>();
+  function enterAccount(user: User) {
+    setAuthenticated(true);
+    localStorage.setItem("clutch-entry", "account");
+    if (localStorage.getItem("clutch-recovery") === "1") {
+      setEntry("ready");
+      go(9);
+    } else if (needsOnboarding(user)) {
+      setOnboardingUser(user);
+      setEntry("onboarding");
+    } else {
+      setEntry("ready");
+      go(0);
+    }
+  }
   useEffect(() => {
     let active = true;
     supabase.auth.getSession()
       .then(({ data }) => {
         if (!active) return;
         if (data.session) {
-          setAuthenticated(true);
-          localStorage.setItem("clutch-entry", "account");
-          setEntry("ready");
-          if (localStorage.getItem("clutch-recovery") === "1") go(9);
+          enterAccount(data.session.user);
         } else setEntry(localStorage.getItem("clutch-entry") === "guest" ? "ready" : "welcome");
       })
       .catch(() => {
@@ -103,17 +118,19 @@ function App() {
     listenAuth((code) => {
       notify(code);
       if (code === "auth_ok") {
-        setAuthenticated(true);
-        localStorage.setItem("clutch-entry", "account");
-        setEntry("ready");
-        go(0);
+        void supabase.auth.getSession()
+          .then(({ data, error }) => {
+            if (error || !data.session) throw error ?? Error("auth_session");
+            enterAccount(data.session.user);
+          })
+          .catch(() => notify("auth_session"));
       }
     })
       .then((fn) => {
         if (disposed) fn();
         else off = fn;
       })
-      .catch(() => notify("auth_storage"));
+      .catch(() => notify("auth_callback"));
     return () => {
       disposed = true;
       off?.();
@@ -206,9 +223,12 @@ function App() {
     <div className="welcome-screen">
       {message && <div className="welcome-alert" role="alert">{strings[message] ?? t("Não foi possível concluir a operação.", "Could not complete the operation.")}</div>}
       <div className="welcome-copy"><div className="welcome-mark">CLUTCH<span>.</span></div><p>Play. Analyze. Improve. Repeat.</p><h1>{t("Seu próximo nível começa aqui.", "Your next level starts here.")}</h1><p>{t("Capture suas partidas, revise evidências e acompanhe sua evolução. Seus dados locais permanecem no seu computador.", "Record matches, review evidence and track your progress. Local data stays on your computer.")}</p></div>
-      <Account t={t} welcome onAuthenticated={() => { setAuthenticated(true); localStorage.setItem("clutch-entry", "account"); setEntry("ready"); go(localStorage.getItem("clutch-recovery") === "1" ? 9 : 0); }} onGuest={() => { localStorage.setItem("clutch-entry", "guest"); setEntry("ready"); go(0); }} />
+      <Account t={t} welcome onAuthenticated={enterAccount} onGuest={() => { localStorage.setItem("clutch-entry", "guest"); setEntry("ready"); go(0); }} />
       <label className="welcome-language">Idioma / Language <select value={lang} onChange={(e) => language(e.target.value)}><option value="pt-BR">Português</option><option value="en">English</option></select></label>
     </div>
+  );
+  if (entry === "onboarding" && onboardingUser) return (
+    <Onboarding user={onboardingUser} t={t} onComplete={() => { setOnboardingUser(null); setEntry("ready"); go(0); }} />
   );
   if (!s)
     return (

@@ -893,3 +893,17 @@ dialog[open] {
 .welcome-screen .welcome-language { position:fixed; top:12px; right:20px; font-size:11px; color:#aaaab4; }
 .welcome-screen .welcome-language select { width:auto; min-height:32px; padding:5px 10px; }
 @media(max-width:800px) { .welcome-screen { grid-template-columns:1fr; height:auto; padding-top:64px; } .welcome-copy { padding:24px; } .welcome-copy h1 { margin:12px 0; } }
+.onboarding-screen > .onboarding-form { width:100%; max-width:480px; justify-self:center; max-height:calc(100vh - 56px); overflow-y:auto; padding:28px; }
+.onboarding-form h2 { font:italic 800 34px var(--display); margin:0 0 8px; }
+.onboarding-form > p { color:var(--soft); line-height:1.5; }
+.onboarding-form > fieldset { border:0; padding:0; margin:22px 0; display:grid; gap:18px; }
+.onboarding-form > fieldset > label { display:grid; gap:7px; }
+.onboarding-form input:not([type=checkbox]),.onboarding-form select { width:100%; min-height:44px; background:#111114; border:1px solid #36363e; color:white; padding:9px 12px; }
+.onboarding-modes { border:0; padding:0; margin:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.onboarding-modes legend { margin-bottom:10px; }
+.onboarding-mode { display:flex; align-items:center; gap:9px; padding:10px; border:1px solid #36363e; cursor:pointer; }
+.onboarding-mode:has(input:checked) { border-color:var(--red); background:#271719; }
+.onboarding-error { border-left:3px solid var(--red); padding:10px; background:#28171b; }
+.onboarding-form > button { width:100%; min-height:44px; margin-top:8px; }
+.onboarding-form > .onboarding-later { background:transparent; color:var(--soft); border:1px solid #36363e; }
+@media(max-width:800px) { .onboarding-screen > .onboarding-form { max-height:none; } }

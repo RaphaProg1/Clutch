@@ -14,7 +14,7 @@ function savedMailKind(): MailKind {
   const value = localStorage.getItem("clutch-mail-kind");
   return value === "recovery" || value === "email_change" ? value : "signup";
 }
-export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: Translate; welcome?: boolean; onAuthenticated?: () => void; onGuest?: () => void }) {
+export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: Translate; welcome?: boolean; onAuthenticated?: (user: User) => void; onGuest?: () => void }) {
   const [user, setUser] = useState<User | null>(null),
     [loading, load] = useState(true),
     [busy, wait] = useState(false);
@@ -37,7 +37,7 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
   const lock = useRef(false);
   const label = (pt: string, en: string) => t(pt, en);
   useEffect(() => {
-    if (user) onAuthenticated?.();
+    if (user) onAuthenticated?.(user);
   }, [user, onAuthenticated]);
   useEffect(() => {
     let mounted = true;

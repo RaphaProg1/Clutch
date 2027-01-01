@@ -1,5 +1,13 @@
 # CLUTCH — estado verificado em 01/01/2027
 
+## Checkpoint de autenticação e primeiro acesso (mais recente)
+
+Branch `feat/video-marker-editor`. A falha `auth_storage` tinha causa concreta: a versão instalada de `@supabase/auth-js` grava o PKCE em `clutch-auth-flow-<id>-code-verifier` e `clutch-auth-flows-code-verifier`, mas `auth_store.rs` aceitava somente as chaves PKCE legadas fixas. A rejeição ocorria antes de abrir o navegador. O comando DPAPI agora admite apenas essas chaves do SDK com identificador limitado e seguro. Teste Node reproduziu a rejeição antiga, teste Rust verificou no Windows gravação criptografada, leitura, troca atômica e remoção do arquivo real. Metadados do diretório de sessão mostraram arquivos de fluxo PKCE e sessão após o teste humano; nenhum conteúdo foi lido ou publicado.
+
+O usuário confirmou login Google e Discord no executável `D:\CLUTCH\target\release\clutch.exe` compilado após a correção. Isso comprova navegador, retorno ao aplicativo e troca de código para esses dois logins, mas não valida todos os fluxos de e-mail, restauração após reinício ou expiração da sessão. Após o primeiro login, foi adicionada tela de perfil com nome de exibição, tempo jogando, modos favoritos e nível autodeclarado. O perfil é salvo com RLS em `profiles`; o marcador de conclusão e as preferências são gravados em `auth.user_metadata`. Usuários que concluíram entram direto no dashboard nas próximas sessões; visitante não passa pela tela. O teste Playwright/Edge desta tela usou sessão e API de fixture: comprovou gravação, marcador e reentrada na UI, não a conta remota.
+
+Verificações desta continuação: 24 testes Rust aprovados, 1 ignorado; 14 Vitest e 8 Node aprovados; Clippy `-D warnings`, ESLint, TypeScript e Vite aprovados. Teste isolado `account-ui.mjs` passou após atualização dos seletores, e `onboarding-ui.mjs` passou com fixture. Build Tauri atualizado sem bundle está em andamento. C: 6,16 GiB livres; D: 532,75 GiB livres antes deste build. Sem novo instalador e sem release. Migrations remotas 002–005, templates OTP, links de e-mail, RLS com duas contas e validação real do primeiro acesso permanecem pendentes. A versão continua `0.2.0-alpha.1` enquanto recursos essenciais de 1.0 não estiverem validados.
+
 ## Checkpoint mais recente (leia antes das notas históricas abaixo)
 
 Branch `feat/video-marker-editor`, HEAD inicial `c3f22ad`; remote `origin` aponta para `RaphaProg1/CLUTCH`. A alteração própria da branch é o recorte de HUD no vídeo pausado e foi revisada sem sobrescrever `main`. A versão permanece `0.2.0-alpha.1`: reconhecimento universal de Fortnite, OAuth humano, migrations remotas e testes com partidas reais ainda impedem 1.0. Nenhum push ou release foi feito.

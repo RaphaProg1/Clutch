@@ -1,5 +1,12 @@
 # Próximas tarefas executáveis
 
+## Retomada após correção OAuth
+
+1. O commit `f22ba58` corrigiu a lista de chaves DPAPI do SDK PKCE. Google e Discord foram concluídos pelo usuário no executável sem bundle. O novo onboarding está no código; após o build mais recente, testar com conta que ainda não tenha `clutch_onboarding_v1` em `auth.user_metadata`, confirmar as quatro respostas, salvar, fechar/reabrir e conferir entrada direta no dashboard. Não usar tokens ou links em ferramentas.
+2. Verificar `git status`, testes, push para `origin/feat/video-marker-editor` e atualização do PR #2, sem merge. O teste `apps/desktop/tests/onboarding-ui.mjs` usa fixture e não substitui teste remoto.
+3. Usar `RUSTUP_HOME=D:\DevStorage\User\.rustup`, `CARGO_TARGET_DIR=D:\CLUTCH\target`, cache npm em `D:\DevStorage\npm-cache`. Conferir C/D antes de builds e não usar `%LOCALAPPDATA%\clutch-build-alpha`.
+4. Testar e-mail/OTP, persistência/renovação de sessão e migrations 002–005 num projeto de teste com duas contas. Não reaplicar 001, não alterar o Supabase principal sem evidência, não criar instalador rotulado 1.0 antes dos recursos essenciais.
+
 ## Retomada do checkpoint de 01/01/2027
 
 1. Conferir `git status` em `feat/video-marker-editor`, sem resetar ou sobrescrever mudanças do usuário. O código próprio da branch foi revisado. Não publicar release nem fazer push automaticamente.
