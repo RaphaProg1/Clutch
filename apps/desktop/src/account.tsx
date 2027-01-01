@@ -136,7 +136,7 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
         auth_callback: ["A URL de autorização foi rejeitada pelo aplicativo.", "The app rejected the authorization URL."],
         auth_network: ["O provedor não gerou a autorização. Verifique a conexão e tente novamente.", "Provider authorization was not created. Check the connection and try again."],
       };
-      err(context === "oauth" && /^auth_storage_(dir|create|write|replace|dpapi):\d+$/.test(code) ? label("Falha no armazenamento seguro", "Secure storage failure") + ` (${code})` : context === "oauth" && oauthMessage[code] ? label(...oauthMessage[code]) :
+      err(context === "oauth" && code.startsWith("auth_storage_detail:") ? label("Falha ao salvar autenticação: ", "Failed to save authentication: ") + code.slice(20) : context === "oauth" && /^auth_storage_(dir|create|write|replace|dpapi):\d+$/.test(code) ? label("Falha no armazenamento seguro", "Secure storage failure") + ` (${code})` : context === "oauth" && oauthMessage[code] ? label(...oauthMessage[code]) :
         label(
           "Não foi possível concluir. Confira os dados e a conexão. Se houver limite de envio, aguarde antes de tentar novamente.",
           "Unable to complete. Check the details and connection. If sending is rate limited, wait before trying again.",
