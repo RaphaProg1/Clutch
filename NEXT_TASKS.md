@@ -1,5 +1,9 @@
 # Próximas tarefas executáveis
 
+## Página Conta
+
+O ajuste visual de Perfil, Comunidade, Amigos, Backup e Segurança foi compilado em `D:\CLUTCH\target\release\clutch.exe`. Ao reabrir o aplicativo, conferir o menu com a conta real, especialmente dados de amigos e relatórios vindos do Supabase. O teste automatizado do layout usou fixtures e não valida RLS ou migrations remotas. Preservar as abas e os fluxos existentes ao corrigir problemas encontrados.
+
 ## Retomada após correção OAuth
 
 1. O commit `f22ba58` corrigiu a lista de chaves DPAPI do SDK PKCE. Google e Discord foram concluídos pelo usuário no executável sem bundle. O onboarding do commit `7c481f8` foi compilado em `D:\CLUTCH\target\release\clutch.exe`; o usuário confirmou que a tela apareceu, salvou as respostas e que a conta reabriu direto no dashboard. Não usar tokens ou links em ferramentas.

@@ -1,5 +1,11 @@
 # CLUTCH — estado verificado em 01/01/2027
 
+## Ajuste da página Conta (mais recente)
+
+As capturas do usuário mostraram títulos `<h3>` com tamanho de destaque em Amigos e Comunidade e todos os controles de conta empilhados no mesmo painel. A regra de título grande foi limitada ao hero e à tela Sobre. A Conta autenticada agora tem abas funcionais de Perfil, Comunidade, Amigos, Backup e Segurança, com formulários alinhados, estados vazios, navegação adaptável e controles agrupados. O editor de perfil duplicado em Comunidade foi removido; o botão Gerenciar perfil abre a aba correta. Nenhuma operação de Supabase foi simulada no produto.
+
+Arquivos: `apps/desktop/src/{account,community,friends,leaderboard}.tsx`, `style.css`, `apps/desktop/tests/account-menu-ui.mjs`. Verificação: 14 Vitest e 8 Node aprovados; ESLint, TypeScript e Vite aprovados; testes isolados Edge `account-menu-ui.mjs`, `account-ui.mjs` e `onboarding-ui.mjs` passaram. Capturas de fixture em `local/smoke/account-*.png` (ignoradas por Git) foram inspecionadas em 1280 e 900 px; não representam conta remota. O build Tauri Windows x64 sem bundle passou e atualizou `D:\CLUTCH\target\release\clutch.exe` (17.998.848 bytes, SHA-256 `33947DFBCB67273BD6B1B7B1B263F2F94527C9EDE11623E99D7C2643D42CED92`). O menu ainda precisa de observação humana no executável com dados reais; não houve novo instalador.
+
 ## Checkpoint de autenticação e primeiro acesso (mais recente)
 
 Branch `feat/video-marker-editor`. A falha `auth_storage` tinha causa concreta: a versão instalada de `@supabase/auth-js` grava o PKCE em `clutch-auth-flow-<id>-code-verifier` e `clutch-auth-flows-code-verifier`, mas `auth_store.rs` aceitava somente as chaves PKCE legadas fixas. A rejeição ocorria antes de abrir o navegador. O comando DPAPI agora admite apenas essas chaves do SDK com identificador limitado e seguro. Teste Node reproduziu a rejeição antiga, teste Rust verificou no Windows gravação criptografada, leitura, troca atômica e remoção do arquivo real. Metadados do diretório de sessão mostraram arquivos de fluxo PKCE e sessão após o teste humano; nenhum conteúdo foi lido ou publicado.
