@@ -5,11 +5,13 @@ import { CALLBACK, EMAIL_PT, EMAIL_EN, resendSeconds, SUPABASE_CONFIGURED } from
 import type { Translate } from "./data";
 import googleG from "./assets/google-g.png";
 import discordSymbol from "./assets/discord-symbol.svg";
+import { CloudUpload, Globe2, ShieldCheck, UserRound, UsersRound } from "lucide-react";
 
 const Community = lazy(() => import("./community").then((module) => ({ default: module.Community })));
 const CloudBackup = lazy(() => import("./cloud-backup").then((module) => ({ default: module.CloudBackup })));
 const Friends = lazy(() => import("./friends").then((module) => ({ default: module.Friends })));
 type MailKind = "signup" | "recovery" | "email_change";
+type AccountTab = "profile" | "community" | "friends" | "backup" | "security";
 function savedMailKind(): MailKind {
   const value = localStorage.getItem("clutch-mail-kind");
   return value === "recovery" || value === "email_change" ? value : "signup";
@@ -34,8 +36,18 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
     [seconds, left] = useState(0);
   const [deletion, setDeletion] = useState("");
   const [mode, setMode] = useState<"login" | "signup" | "recovery">("login");
+  const [accountTab, setAccountTab] = useState<AccountTab>(
+    () => localStorage.getItem("clutch-recovery") === "1" ? "security" : "profile",
+  );
   const lock = useRef(false);
   const label = (pt: string, en: string) => t(pt, en);
+  const accountTabs = [
+    { id: "profile", title: label("Perfil", "Profile"), icon: UserRound },
+    { id: "community", title: label("Comunidade", "Community"), icon: Globe2 },
+    { id: "friends", title: label("Amigos", "Friends"), icon: UsersRound },
+    { id: "backup", title: "Backup", icon: CloudUpload },
+    { id: "security", title: label("Segurança", "Security"), icon: ShieldCheck },
+  ] as const;
   useEffect(() => {
     if (user) onAuthenticated?.(user);
   }, [user, onAuthenticated]);
@@ -222,23 +234,33 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
       </section>
     );
   return (
-    <section className={welcome ? "panel options auth-entry" : "panel options"}>
+    <section className={welcome ? "panel options auth-entry" : "panel options account-panel"}>
       <h2>
         {welcome ? mode === "signup" ? label("Crie sua conta", "Create your account") : mode === "recovery" ? label("Recupere sua senha", "Reset your password") : label("Entre na sua conta", "Sign in to your account") : user
           ? label("Sua conta", "Your account")
           : label("Conta opcional", "Optional account")}
       </h2>
-      <p>
+      {!user && <p>
         {label(
           "Os recursos locais funcionam no modo visitante. Login não envia gravações ou clipes.",
           "Local features work in guest mode. Signing in does not upload recordings or clips.",
         )}
-      </p>
+      </p>}
       {!SUPABASE_CONFIGURED && <p role="status">{label("Conta online indisponível neste build: configure VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY em .env.local antes de compilar. O modo visitante funciona offline.", "Online account is unavailable in this build: configure VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env.local before building. Guest mode works offline.")}</p>}
       {user ? (
         <>
-          {localStorage.getItem("clutch-recovery") === "1" && <p role="status">{label("Defina uma nova senha abaixo para concluir a recuperação.", "Set a new password below to finish recovery.")}</p>}
-          <p>{user.email}</p><Suspense fallback={<p>{label("Carregando dados da conta…", "Loading account data…")}</p>}><CloudBackup key={user.id} userId={user.id} t={t}/><Community key={`community-${user.id}`} userId={user.id} t={t}/><Friends key={`friends-${user.id}`} userId={user.id} t={t}/></Suspense>
+          <div className="account-identity">
+            <span className="account-monogram" aria-hidden="true">{(name || user.email || "C").trim().charAt(0).toUpperCase()}</span>
+            <div><strong>{name || label("Jogador CLUTCH", "CLUTCH player")}</strong><small>{user.email}</small></div>
+          </div>
+          <nav className="account-tabs" aria-label={label("Seções da conta", "Account sections")}>
+            {accountTabs.map(({ id, title, icon: Icon }) => <button key={id} type="button" aria-current={accountTab === id ? "page" : undefined} onClick={() => setAccountTab(id)}><Icon aria-hidden="true" />{title}</button>)}
+          </nav>
+          <div className="account-content">
+          {accountTab === "backup" && <Suspense fallback={<p>{label("Carregando backup…", "Loading backup…")}</p>}><CloudBackup key={user.id} userId={user.id} t={t}/></Suspense>}
+          {accountTab === "community" && <Suspense fallback={<p>{label("Carregando comunidade…", "Loading community…")}</p>}><Community key={`community-${user.id}`} userId={user.id} t={t} onProfile={() => setAccountTab("profile")}/></Suspense>}
+          {accountTab === "friends" && <Suspense fallback={<p>{label("Carregando amigos…", "Loading friends…")}</p>}><Friends key={`friends-${user.id}`} userId={user.id} t={t}/></Suspense>}
+          {accountTab === "profile" && <section className="account-section"><h3>{label("Perfil e privacidade", "Profile and privacy")}</h3><p>{label("Seu nome e a visibilidade do perfil podem ser alterados aqui.", "Change your display name and profile visibility here.")}</p>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -255,7 +277,7 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
               });
             }}
           >
-            <fieldset disabled={busy || !SUPABASE_CONFIGURED}>
+            <fieldset className="account-fields" disabled={busy || !SUPABASE_CONFIGURED}>
               <label>
                 {label("Nome de exibição", "Display name")}
                 <input
@@ -279,13 +301,16 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
               <button>{label("Salvar perfil", "Save profile")}</button>
             </fieldset>
           </form>
+          </section>}
+          {accountTab === "security" && <section className="account-section account-security"><h3>{label("Segurança e acesso", "Security and access")}</h3>
+          {localStorage.getItem("clutch-recovery") === "1" && <p role="status">{label("Defina uma nova senha abaixo para concluir a recuperação.", "Set a new password below to finish recovery.")}</p>}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               void action(() => sendMail("email_change", true));
             }}
           >
-            <fieldset disabled={busy || !SUPABASE_CONFIGURED}>
+            <fieldset className="account-action-fields" disabled={busy || !SUPABASE_CONFIGURED}>
               {emailInput}
               <button disabled={seconds > 0}>
                 {label("Solicitar alteração de e-mail", "Request email change")}
@@ -303,7 +328,7 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
               });
             }}
           >
-            <fieldset disabled={busy || !SUPABASE_CONFIGURED}>
+            <fieldset className="account-action-fields" disabled={busy || !SUPABASE_CONFIGURED}>
               <label>
                 {label("Nova senha", "New password")}
                 <input
@@ -377,6 +402,8 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
               {label("Excluir definitivamente", "Permanently delete")}
             </button>
           </details>
+          </section>}
+          </div>
         </>
       ) : (
         <>
@@ -462,7 +489,7 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
         </div>
       )}
       {error && <p role="alert">{error}</p>}
-      {requested && <div className="row">
+      {requested && (!user || accountTab === "security") && <div className="row">
         <button
           disabled={busy || !SUPABASE_CONFIGURED || seconds > 0 || !email.includes("@")}
           onClick={() => void action(() => sendMail(kind))}
@@ -472,7 +499,7 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
             : label("Reenviar e-mail", "Resend email")}
         </button>
       </div>}
-      {(!welcome || requested) && ((!user && kind !== "email_change") || (user && kind === "email_change")) && (
+      {(!welcome || requested) && ((!user && kind !== "email_change") || (user && kind === "email_change" && accountTab === "security")) && (
         <form onSubmit={(e) => { e.preventDefault(); void action(async () => {
           if (kind === "recovery") localStorage.setItem("clutch-recovery", "1");
           const { error } = await supabase.auth.verifyOtp({ email, token: otp, type: kind === "signup" ? "email" : kind });
@@ -490,7 +517,7 @@ export function Account({ t, welcome = false, onAuthenticated, onGuest }: { t: T
           </fieldset>
         </form>
       )}
-      {(!welcome || requested) && <p>
+      {(!welcome || requested) && (!user || accountTab === "security") && <p>
         {label(
           "Você pode corrigir o endereço no campo acima. O prazo de reenvio também vale após a correção.",
           "You can correct the address in the field above. The resend timer also applies after correction.",
