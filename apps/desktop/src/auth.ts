@@ -89,11 +89,17 @@ export async function listenAuth(report: (message: string) => void) {
 }
 export async function oauth(provider: "google" | "discord") {
   if (!SUPABASE_CONFIGURED) throw Error("auth_config");
-  await prepareCallback();
+  try { await invoke("register_auth_protocol"); } catch { throw Error("auth_protocol"); }
+  try { await secure.setItem("clutch-auth-pending", String(Date.now())); } catch { throw Error("auth_storage"); }
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider,
     options: { redirectTo: CALLBACK, skipBrowserRedirect: true },
   });
   if (error || !data.url) throw Error("auth_network");
-  await invoke("open_auth", { url: data.url });
+  try {
+    await invoke("open_auth", { url: data.url });
+  } catch (cause) {
+    const code = cause instanceof Error ? cause.message : String(cause);
+    throw Error(code === "auth_callback" ? "auth_oauth_url" : code === "auth_protocol" ? "auth_protocol" : "auth_browser");
+  }
 }
